@@ -74,3 +74,21 @@ watch:packages/app/src/screens/open-project-screen.tsx
 watch:packages/app/src/utils/host-routes.ts
 watch:packages/app/src/onboarding/internal
 watch:packages/app/src/app/_layout.tsx
+
+# --- Updates: never install upstream builds, which include remote control ---
+grep:owner: getpaseo
+watch:packages/desktop/electron-builder.yml
+watch:packages/app/src/desktop/updates/desktop-updates.ts
+watch:packages/server/src/server/session/daemon/daemon-self-update-session-controller.ts
+watch:packages/server/src/server/session/daemon/daemon-self-updater.ts
+
+# --- CI: upstream deploy, mobile, Docker and Nix workflows ---
+absent:.github/workflows/deploy-relay.yml
+absent:.github/workflows/deploy-app.yml
+absent:.github/workflows/deploy-website.yml
+absent:.github/workflows/android-apk-release.yml
+absent:.github/workflows/docker.yml
+absent:.github/workflows/nix.yml
+absent:.github/workflows/nix-update-hash.yml
+watch:.github/workflows
+watch:scripts/ci-workflow.test.mjs

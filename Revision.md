@@ -6,6 +6,11 @@ Upstream syncs only take the latest upstream release. Their entries carry an exa
 
 ## 2026-12-03
 
+- Closed upstream update paths and trimmed workflows.
+  - Desktop: `electron-builder` publishes to and updates from `jorben/paseo-desktop`. The app's DMG download link and the CLI install hints point to this fork.
+  - Daemon: self-update is refused and `daemonSelfUpdate` is not advertised, because it installs the upstream npm package.
+  - Workflows: removed `deploy-relay`, `deploy-app`, `deploy-website`, `android-apk-release`, `docker`, `nix` and `nix-update-hash`. Dropped the Hub contract step from CI. `desktop-release` reads the app-specific password from `APPLE_APP_SPECIFIC_PASSWORD`, the same secret names as litemd.
+  - Fixed CI checks the removal commit missed: `scripts/ci-workflow.test.mjs` still expected the relay e2e file and the Hub step, and the server_info e2e still expected `hubRelationship`.
 - Removed remote device control. Base: getpaseo/paseo main at 12d28ddbc (v0.19.0 plus later main commits).
   - Daemon: deleted the relay runtime, relay transport, secure relay ingress, pairing offers and the daemon keypair. The relay stays off whatever the config or `PASEO_RELAY_ENABLED` says, and `relay.enabled: true` patches are rejected. Status reports no relay config, and pairing offers come back empty.
   - Daemon: removed the Tailscale listener toggle (`daemon.tailscale.set` fails, the `tailscale` feature is not advertised) and the `tailscale-funnel` and `cloudflared-tunnel` built-in plugins.
