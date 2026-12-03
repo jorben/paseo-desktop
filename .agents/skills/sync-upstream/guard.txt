@@ -1,0 +1,76 @@
+# Guard list for the remote device control removal.
+# The sync-upstream skill reads this file. One entry per line, "kind:value".
+#
+#   absent:<git pathspec>   Must not exist in the fork. Upstream changes here are stripped.
+#   grep:<extended regex>   Must not match any tracked file (Revision.md, AGENTS.md and this skill are excluded).
+#   watch:<git pathspec>    Partially edited by the removal. Review every upstream change here by hand.
+#
+# Kept on purpose: packages/relay (crypto library), protocol schemas and client RPC methods
+# (wire compatibility), direct TCP/LAN connections, connected hosts, and SSH hosts.
+
+# --- Daemon: relay transport, relay ingress, pairing offers ---
+absent:packages/server/src/server/relay-runtime.ts
+absent:packages/server/src/server/relay-transport.ts
+absent:packages/server/src/server/websocket/secure-relay-ingress.ts
+absent:packages/server/src/server/websocket/encrypted-relay-socket.ts
+absent:packages/server/src/server/pairing-offer.ts
+absent:packages/server/src/server/pairing-qr.ts
+absent:packages/server/src/server/connection-offer.ts
+absent:packages/server/src/server/daemon-keypair.ts
+grep:createRelayRuntime|startRelayTransport|admitSecuredRelaySocket|generateLocalPairingOffer|loadOrCreateDaemonKeyPair
+watch:packages/server/src/server/bootstrap.ts
+watch:packages/server/src/server/daemon-config-store.ts
+watch:packages/server/src/server/session/daemon/daemon-session.ts
+watch:packages/server/src/server/websocket-server.ts
+watch:packages/server/src/server/config.ts
+watch:packages/server/package.json
+
+# --- Daemon: Tailscale listener toggle and public tunnel plugins ---
+absent:plugins/tailscale-funnel
+absent:plugins/cloudflared-tunnel
+grep:prepareTailscaleChange
+watch:packages/server/src/server/listeners.ts
+watch:packages/server/src/server/plugins/builtin/index.ts
+
+# --- Daemon: Paseo Hub outbound connection ---
+grep:DirectHubRelationshipRemote|new HubRelationshipController\(
+watch:packages/server/src/server/hub
+
+# --- Client: relay and relay E2EE transport ---
+absent:packages/client/src/daemon-client-relay-e2ee-transport.ts
+grep:createRelayE2eeTransportFactory|createRelayUpgradeTransportFactory
+watch:packages/client/src/daemon-client-core.ts
+watch:packages/client/src/node/transport.ts
+watch:packages/client/src/daemon-client-transport.ts
+
+# --- CLI: pairing and Hub commands ---
+absent:packages/cli/src/commands/daemon/pair.ts
+absent:packages/cli/src/commands/hub
+absent:packages/cli/src/output/pairing.ts
+watch:packages/cli/src/cli.ts
+watch:packages/cli/src/commands/onboard.ts
+watch:packages/cli/src/commands/daemon/index.ts
+watch:packages/cli/src/run.ts
+
+# --- App: Devices section, pairing link, QR scan, phone onboarding step ---
+absent:packages/app/src/devices/index.tsx
+absent:packages/app/src/devices/connected-devices-view.tsx
+absent:packages/app/src/devices/ways-to-connect.tsx
+absent:packages/app/src/devices/pair-device*
+absent:packages/app/src/devices/tailscale*
+absent:packages/app/src/hosts/add-host/internal/pair-link-modal.tsx
+absent:packages/app/src/hosts/add-host/internal/pair-scan-model.ts
+absent:packages/app/src/hosts/add-host/internal/scan.tsx
+absent:packages/app/src/components/pair-link-credentials.ts
+absent:packages/app/src/onboarding/internal/steps/phone-step.tsx
+grep:PairDeviceModal|PairDeviceHeaderAction|ConnectedDevicesView|WaysToConnect|OfferLinkListener
+watch:packages/app/src/devices
+watch:packages/app/src/runtime/host-runtime.ts
+watch:packages/app/src/utils/test-daemon-connection.ts
+watch:packages/app/src/hosts/add-host
+watch:packages/app/src/components/welcome-screen.tsx
+watch:packages/app/src/screens/settings-screen.tsx
+watch:packages/app/src/screens/open-project-screen.tsx
+watch:packages/app/src/utils/host-routes.ts
+watch:packages/app/src/onboarding/internal
+watch:packages/app/src/app/_layout.tsx
