@@ -1,5 +1,4 @@
 import type { createDaemonListeners } from "../../listeners.js";
-import type { DaemonConfigStore } from "../../daemon-config-store.js";
 import type pino from "pino";
 import type { ProviderAvailability } from "../../agent/agent-manager.js";
 import type {
@@ -10,7 +9,6 @@ import type {
 import type { SessionDelivery } from "../owned-subscriptions/index.js";
 import { getPidLockInfo } from "../../pid-lock.js";
 import { readUnconfirmedTerminalCleanup } from "../../../terminal/terminal-worker-reaper.js";
-import { generateLocalPairingOffer } from "../../pairing-offer.js";
 import {
   collectDaemonDiagnostics,
   type DaemonWebSocketRuntimeDiagnosticSnapshot,
@@ -32,7 +30,6 @@ export interface DaemonRuntimeConfig {
     | ReturnType<ReturnType<typeof createDaemonListeners>["status"]>
     | Promise<ReturnType<ReturnType<typeof createDaemonListeners>["status"]>>;
   isTailscaleEndpoint?: (localEndpoint?: string) => boolean;
-  setTailscaleEnabled?: DaemonConfigStore["setTailscaleEnabled"];
   getRelayConfig(): {
     enabled: boolean;
     endpoint: string;
@@ -196,17 +193,12 @@ export class DaemonSession {
     }
   }
 
+  // Fork: remote device control is removed, so Tailscale listening cannot be enabled.
   async handleSetTailscaleRequest(
-    msg: Extract<SessionInboundMessage, { type: "daemon.tailscale.set.request" }>,
-    localEndpoint?: string,
+    _msg: Extract<SessionInboundMessage, { type: "daemon.tailscale.set.request" }>,
+    _localEndpoint?: string,
   ): Promise<void> {
-    const setEnabled = this.daemonRuntimeConfig?.setTailscaleEnabled;
-    if (!setEnabled) throw new Error("Tailscale is unavailable");
-    const result = await setEnabled(msg.enabled, localEndpoint, msg.confirmed === true);
-    this.host.emit({
-      type: "daemon.tailscale.set.response",
-      payload: { requestId: msg.requestId, ...result },
-    });
+    throw new Error("Tailscale is not available in this build: remote device control is removed.");
   }
 
   async handleListClientsRequest(
@@ -315,43 +307,14 @@ export class DaemonSession {
     }
   }
 
+  // Fork: pairing offers only exist for the relay, which is removed.
   async handleGetPairingOfferRequest(
     msg: Extract<SessionInboundMessage, { type: "daemon.get_pairing_offer.request" }>,
   ): Promise<void> {
-    try {
-      const relay = this.daemonRuntimeConfig?.getRelayConfig();
-      const pairing = await generateLocalPairingOffer({
-        paseoHome: this.paseoHome,
-        relayEnabled: relay?.enabled ?? false,
-        relayEndpoint: relay?.endpoint,
-        relayPublicEndpoint: relay?.publicEndpoint,
-        relayUseTls: relay?.useTls,
-        relayPublicUseTls: relay?.publicUseTls,
-        relayRequireProtectedSecurity: relay?.requireProtectedSecurity ?? true,
-        appBaseUrl: this.daemonRuntimeConfig?.appBaseUrl,
-        includeQr: true,
-        logger: this.logger,
-      });
-      this.host.emit({
-        type: "daemon.get_pairing_offer.response",
-        payload: {
-          requestId: msg.requestId,
-          url: pairing.url ?? "",
-          qr: pairing.qr ?? null,
-          relayEnabled: pairing.relayEnabled,
-        },
-      });
-    } catch (error) {
-      this.logger.error({ err: error }, "Failed to handle daemon pairing offer request");
-      this.host.emit({
-        type: "rpc_error",
-        payload: {
-          requestId: msg.requestId,
-          requestType: "daemon.get_pairing_offer.request",
-          error: error instanceof Error ? error.message : String(error),
-        },
-      });
-    }
+    this.host.emit({
+      type: "daemon.get_pairing_offer.response",
+      payload: { requestId: msg.requestId, url: "", qr: null, relayEnabled: false },
+    });
   }
 
   async handleConfigReloadRequest(

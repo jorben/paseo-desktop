@@ -203,10 +203,7 @@ import {
   isPluginFrameOpcode,
   PluginFrameOpcode,
 } from "@getpaseo/protocol/binary-frames/plugin";
-import {
-  createRelayUpgradeTransportFactory,
-  describeEndpointSecurityClose,
-} from "./daemon-client-relay-utils.js";
+import { describeEndpointSecurityClose } from "./daemon-client-relay-utils.js";
 import {
   createWebSocketTransportFactory,
   defaultWebSocketFactory,
@@ -1784,34 +1781,15 @@ export class DaemonClientCore {
       const baseTransportFactory =
         this.config.transportFactory ??
         createWebSocketTransportFactory(this.config.webSocketFactory ?? defaultWebSocketFactory);
-      const isRelayTransport = isRelayClientWebSocketUrl(this.config.url);
-      this.assertEncryptedRelayAuth(selected.helloAuth, isRelayTransport);
-
-      // Relay upgrades are routing only: credentials never reach the relay socket.
-      let transportFactory = isRelayTransport
-        ? createRelayUpgradeTransportFactory(baseTransportFactory)
-        : baseTransportFactory;
-      // Endpoint security is selected by configuration, never inferred from the URL.
-      if (this.config.e2ee?.enabled === true) {
-        const daemonPublicKeyB64 = this.config.e2ee.daemonPublicKeyB64;
-        if (!daemonPublicKeyB64) {
-          throw new Error("daemonPublicKeyB64 is required for relay E2EE");
-        }
-        // Load relay E2EE crypto lazily so non-E2EE clients never import @getpaseo/relay.
-        const { createRelayE2eeTransportFactory } =
-          await import("./daemon-client-relay-e2ee-transport.js");
-        if (this.connectionAttempt !== attempt) return;
-        transportFactory = createRelayE2eeTransportFactory({
-          baseFactory: transportFactory,
-          daemonPublicKeyB64,
-          logger: this.logger,
-          ...(this.relaySecurityFloorValue ? { minimumMode: this.relaySecurityFloorValue } : {}),
-          onSecurityMode: (mode) => {
-            if (mode === "protected") this.relaySecurityFloorValue = "protected";
-            this.config.e2ee?.onSecurityMode?.(mode);
-          },
-        });
+      // Fork: remote device control is removed. Relay and relay E2EE connections are refused
+      // before any socket opens, and reconnecting cannot change that.
+      if (isRelayClientWebSocketUrl(this.config.url) || this.config.e2ee?.enabled === true) {
+        this.setReconnectEnabled(false);
+        throw new Error(
+          "Relay connections are not available in this build: remote device control is removed.",
+        );
       }
+      const transportFactory = baseTransportFactory;
       const transportUrl = this.resolveTransportUrlForAttempt();
       const transport = transportFactory({
         url: transportUrl,
@@ -1938,12 +1916,6 @@ export class DaemonClientCore {
       });
       this.rejectConnect(error instanceof Error ? error : new Error(message));
     }
-  }
-
-  private assertEncryptedRelayAuth(helloAuth: HelloAuth, isRelayTransport: boolean): void {
-    if (!isRelayTransport || !helloAuth || this.config.e2ee?.enabled === true) return;
-    this.setReconnectEnabled(false);
-    throw new Error("Relay credentials require E2EE");
   }
 
   private resolveConnect(): void {

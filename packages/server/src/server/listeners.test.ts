@@ -117,35 +117,6 @@ test.each([
   });
 });
 
-test("shows the saved Tailscale listener waiting when the host has no Tailscale interface yet", async () => {
-  const address = "100.127.255.254:6767";
-  const listen = `127.0.0.1:6767,${address}`;
-  const listeners = createDaemonListeners({
-    http: createServer(),
-    listen,
-    overridden: false,
-    getMain: () => ({ type: "tcp", host: "127.0.0.1", port: 6767 }),
-    getTailscaleNetwork: () => ({ addresses: [], otherAddresses: new Set() }),
-  });
-  try {
-    await listeners.apply(listen);
-    expect(listeners.status()).toMatchObject({
-      tailscale: { ip: null, address, state: "waiting" },
-      extraListeners: [{ address, state: "waiting" }],
-    });
-    const change = listeners.prepareTailscaleChange(listen, false, undefined, false);
-    expect(change).toMatchObject({ confirmationRequired: false, listen: "127.0.0.1:6767" });
-    if (change.confirmationRequired) throw new Error("Unexpected confirmation");
-    await change.apply();
-    expect(listeners.status()).toMatchObject({
-      tailscale: { ip: null, address: null, state: "unavailable" },
-      extraListeners: [],
-    });
-  } finally {
-    await listeners.stop();
-  }
-});
-
 test("does not count an extra listener on a non-Tailscale interface in the shared range", async () => {
   const address = "100.127.255.254";
   const endpoint = `${address}:6767`;

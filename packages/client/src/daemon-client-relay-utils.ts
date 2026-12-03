@@ -1,5 +1,3 @@
-import type { DaemonTransportFactory } from "./daemon-client-transport-types.js";
-
 /** Mirrors `PROTECTED_HANDSHAKE_FAILED_CLOSE_CODE` in `@getpaseo/relay/e2ee` without loading crypto deps. */
 export const PROTECTED_HANDSHAKE_FAILED_CLOSE_CODE = 4002;
 
@@ -18,14 +16,4 @@ export function describeEndpointSecurityClose(event: unknown): string | null {
     return `Endpoint security handshake failed: ${reason || "protected mode unavailable"}`;
   }
   return null;
-}
-
-/**
- * Relay upgrades carry routing only. Daemon credentials and subprotocols must
- * never reach the relay; they travel inside the encrypted hello.
- */
-export function createRelayUpgradeTransportFactory(
-  baseFactory: DaemonTransportFactory,
-): DaemonTransportFactory {
-  return ({ url }) => baseFactory({ url });
 }

@@ -329,52 +329,5 @@ export function createDaemonListeners(options: {
       stopped = true;
       return extras.apply([]);
     },
-    prepareTailscaleChange(
-      persisted: string | undefined,
-      enabled: boolean,
-      localEndpoint: string | undefined,
-      confirmed: boolean,
-    ) {
-      const { main, network, tailscale, configured, extraListeners } = describeTailscale();
-      if (stopped || tailscale.lockedBy || main?.type !== "tcp") {
-        throw new Error("Tailscale listen address cannot be changed");
-      }
-      const [first, ...saved] = splitListen(persisted ?? listen);
-      const live = extraListeners.map(({ address }) => address);
-      if (enabled) {
-        if (configured.length) {
-          return {
-            confirmationRequired: false as const,
-            listen: persisted ?? listen,
-            apply: () => Promise.resolve(),
-          };
-        }
-        if (!tailscale.ip) throw new Error("Tailscale is not running");
-        if (parseSocketTarget(first)) throw new Error("The configured main listener is a socket");
-        const address = `${tailscale.ip}:${main.port}`;
-        const add = (addresses: string[]) =>
-          addresses.some((entry) => formatListenTarget(parseExtra(entry)) === address)
-            ? addresses
-            : [...addresses, address];
-        return {
-          confirmationRequired: false as const,
-          listen: [first, ...add(saved)].join(","),
-          apply: () => applyLive(add(live)),
-        };
-      }
-      if (
-        !confirmed &&
-        configured.some(({ target }) => formatListenTarget(target) === localEndpoint)
-      ) {
-        return { confirmationRequired: true as const };
-      }
-      const removed = new Set(configured.map(({ address }) => address));
-      const remaining = saved.filter((entry) => !isTailscaleListener(parseExtra(entry), network));
-      return {
-        confirmationRequired: false as const,
-        listen: [first, ...remaining].join(","),
-        apply: () => applyLive(live.filter((address) => !removed.has(address))),
-      };
-    },
   };
 }

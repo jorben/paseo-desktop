@@ -256,12 +256,12 @@ describe("host settings section slugs", () => {
     expect(normalizeHostSectionSlug("usage")).toBe("usage");
     expect(normalizeHostSectionSlug("terminals")).toBe("terminals");
     expect(normalizeHostSectionSlug("plugins")).toBe("plugins");
-    expect(normalizeHostSectionSlug("devices")).toBe("devices");
+    expect(normalizeHostSectionSlug("devices")).toBeNull();
     expect(normalizeHostSectionSlug("daemon")).toBe("daemon");
   });
 
   it("maps old host settings sections to their new names", () => {
-    expect(normalizeHostSectionSlug("pair-device")).toBe("devices");
+    expect(normalizeHostSectionSlug("pair-device")).toBeNull();
     expect(normalizeHostSectionSlug("agents")).toBe("tools");
     expect(normalizeHostSectionSlug("orchestration")).toBe("tools");
     expect(normalizeHostSectionSlug("metadata")).toBe("workspaces");

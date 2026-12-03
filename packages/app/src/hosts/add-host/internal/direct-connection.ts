@@ -33,9 +33,14 @@ export interface DirectConnectionUri {
   prompt: { host: string; password: string } | null;
 }
 
-export type ResolvedDirectConnection =
-  | { kind: "direct"; uri: string; endpoint: string; useTls: boolean; password?: string }
-  | { kind: "relay"; link: string; password?: string };
+// Fork: remote device control is removed, so pairing links never resolve to a relay connection.
+export interface ResolvedDirectConnection {
+  kind: "direct";
+  uri: string;
+  endpoint: string;
+  useTls: boolean;
+  password?: string;
+}
 
 const DEFAULT_PORT = "6767";
 const TCP_URI_PATTERN = /^tcp:\/\//i;
@@ -106,7 +111,9 @@ export function resolveConnection(
   const uri = input.uri.trim();
   const promptPassword = input.prompt?.password || undefined;
   if (isPairingLink(uri)) {
-    return { kind: "relay", link: uri, ...(promptPassword ? { password: promptPassword } : {}) };
+    throw new Error(
+      "Pairing links connect through the relay, which is not available in this build.",
+    );
   }
   return resolveTcpUri(uri, promptPassword);
 }

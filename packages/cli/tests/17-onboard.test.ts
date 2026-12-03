@@ -38,8 +38,8 @@ try {
   assert(!onboard.stdout.includes("Scan to pair"), "onboard output should not include scan header");
   assert(!onboard.stdout.includes("#offer="), "onboard output should not include a pairing offer");
   assert(
-    onboard.stdout.includes("Daemon is running with relay off"),
-    "onboard output should explain the direct connection path",
+    `${onboard.stdout}${onboard.stderr}`.includes("Remote device control is disabled"),
+    "onboard output should say remote device control is disabled",
   );
   assert(
     onboard.stdout.includes("CLI quick reference"),
@@ -63,23 +63,11 @@ try {
   assert(status.stdout.includes("running"), "daemon should be running when onboarding exits");
   console.log("✓ onboarding keeps relay disabled and waits for daemon readiness\n");
 
-  console.log("Test 2: --no-relay suppresses pairing for an already-running daemon");
-  const enableRelay =
-    await $`PASEO_HOME=${paseoHome} npx paseo daemon pair --home ${paseoHome} --relay`.nothrow();
-  assert.strictEqual(enableRelay.exitCode, 0, `relay enable should succeed: ${enableRelay.stderr}`);
-  assert(enableRelay.stdout.includes("#offer="), "relay enable should produce a pairing offer");
-
-  const noRelayOnboard = await $`PASEO_HOME=${paseoHome} npx paseo --no-relay`.nothrow();
-  assert.strictEqual(
-    noRelayOnboard.exitCode,
-    0,
-    `--no-relay onboarding should succeed: ${noRelayOnboard.stderr}`,
-  );
-  assert(
-    !noRelayOnboard.stdout.includes("#offer="),
-    "--no-relay onboarding should not include a pairing offer",
-  );
-  console.log("✓ --no-relay suppresses pairing for an already-running daemon\n");
+  console.log("Test 2: `paseo daemon pair` is removed");
+  const pair = await $`PASEO_HOME=${paseoHome} npx paseo daemon pair --home ${paseoHome}`.nothrow();
+  assert.notStrictEqual(pair.exitCode, 0, "daemon pair should no longer exist");
+  assert(!pair.stdout.includes("#offer="), "daemon pair should not produce a pairing offer");
+  console.log("✓ daemon pair is removed\n");
 
   console.log("Test 3: non-interactive onboarding persists voice disabled config");
   const configRaw = await readFile(join(paseoHome, "config.json"), "utf-8");

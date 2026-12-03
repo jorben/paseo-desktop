@@ -161,8 +161,7 @@ export function AddHostModal({ visible, onClose, onCancel, onSaved }: AddHostMod
 function AddHostModalContent({ visible, onClose, onCancel, onSaved }: AddHostModalProps) {
   const { t } = useTranslation();
   const daemons = useHosts();
-  const { probeAndUpsertDirectConnection, beginLinkPairing } = useHostMutations();
-  const [linkPairing] = useState(() => beginLinkPairing());
+  const { probeAndUpsertDirectConnection } = useHostMutations();
   const isMobile = useIsCompactFormFactor();
   const keyboardPresent = useHardwareKeyboardPresent();
 
@@ -234,24 +233,17 @@ function AddHostModalContent({ visible, onClose, onCancel, onSaved }: AddHostMod
 
   const connect = useCallback(
     async (connection: ResolvedDirectConnection) => {
-      if (connection.kind === "relay") {
-        const result = await linkPairing.submit(connection.link, connection.password);
-        return result.status === "cancelled" ? null : result;
-      }
       return probeAndUpsertDirectConnection({
         endpoint: connection.endpoint,
         useTls: connection.useTls,
         ...(connection.password ? { password: connection.password } : {}),
       });
     },
-    [linkPairing, probeAndUpsertDirectConnection],
+    [probeAndUpsertDirectConnection],
   );
 
   const describeFailure = useCallback(
     (connection: ResolvedDirectConnection, error: unknown) => {
-      if (connection.kind === "relay") {
-        return error instanceof Error ? error.message : directConnectionLabels.invalidConnection;
-      }
       const {
         title,
         detail,

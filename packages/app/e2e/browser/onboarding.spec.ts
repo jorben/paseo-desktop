@@ -12,11 +12,8 @@ import {
   hostGivesAgentsPaseoTools,
   hostToolGroups,
   openAppAsNewUser,
-  openRelayPairingFromSetup,
-  closeRelayPairing,
   emptyHome,
   loadingScreen,
-  expectTailscaleSwitchDisabled,
   paseoToolsSwitch,
   pickTheme,
   projectSuggestion,
@@ -37,7 +34,6 @@ import {
   saveSkillSelection,
 } from "../support/helpers/agent-skills";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
-import { enableRelayAndExpectOffer } from "../support/helpers/pair-device";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import {
   installAcpCatalogProvider,
@@ -200,7 +196,6 @@ test("changing the theme keeps the setup window in place on every step", async (
       "Your providers",
       "Add your projects",
       "Let agents use Paseo",
-      "Take your agents with you",
     ]) {
       if (title !== "Welcome to Paseo") await continueSetup(page);
       await expectSetupStep(page, title);
@@ -389,31 +384,18 @@ test("an existing user only sees setup when they ask for it", async ({ page }) =
   }
 });
 
-test("setup choices carry over to Settings and the phone step pairs over relay", async ({
-  page,
-}, testInfo) => {
+// Fork: the phone pairing step is removed with remote device control.
+test("setup choices carry over to Settings", async ({ page }, testInfo) => {
   const host = await startSetupHost("phone", { mutableRelay: { enabled: false } });
 
   try {
     await openAppAsNewUser(page, host);
     await expectSetupStep(page, "Welcome to Paseo");
 
-    await test.step("Paseo tools start on in setup and Continue turns them on", async () => {
+    await test.step("Paseo tools start on in setup", async () => {
       await goToSetupStep(page, "Orchestration");
       await expectSetupStep(page, "Let agents use Paseo");
       await expect(paseoToolsSwitch(setupModal(page))).toBeChecked();
-      await continueSetup(page);
-    });
-
-    await test.step("Phone shows a disabled Tailscale switch and pairs over relay", async () => {
-      await expectSetupStep(page, "Take your agents with you");
-      await page.screenshot({ path: testInfo.outputPath("5-phone.png") });
-      await expectTailscaleSwitchDisabled(page);
-      const pairing = await openRelayPairingFromSetup(page);
-      await expect(pairing.getByText("Enable relay?", { exact: true })).toBeVisible();
-      await enableRelayAndExpectOffer(page);
-      await page.screenshot({ path: testInfo.outputPath("6-phone-qr.png") });
-      await closeRelayPairing(pairing);
     });
 
     await test.step("Finish closes setup and Settings shows the same Paseo tools value", async () => {
@@ -442,8 +424,8 @@ test("setup offers only Enable tools and keeps the host's tool groups", async ({
     await expect(
       setupModal(page).getByRole("switch", { name: "Browser", exact: true }),
     ).toHaveCount(0);
-    await continueSetup(page);
-    await expectSetupStep(page, "Take your agents with you");
+    // Fork: Orchestration is the last step now that the phone step is removed.
+    await finishSetup(page);
 
     await expect.poll(() => hostGivesAgentsPaseoTools(host), { timeout: 30_000 }).toBe(true);
     expect(await hostToolGroups(host)).toMatchObject({ schedules: false, browser: true });
@@ -470,8 +452,8 @@ test("with no skills picked, skills read as off and Continue moves on", async ({
     });
     await expect(skillsSwitch).not.toBeChecked();
 
-    await continueSetup(page);
-    await expectSetupStep(page, "Take your agents with you");
+    // Fork: Orchestration is the last step now that the phone step is removed.
+    await finishSetup(page);
   } finally {
     await host.close();
   }

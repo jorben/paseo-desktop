@@ -5,10 +5,9 @@ import net, { type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { WebSocket, WebSocketServer, type RawData } from "ws";
+import { WebSocketServer } from "ws";
 import { createHostChannelTransport, createHostClient } from "@getpaseo/client/node";
 import { createPaseoApi } from "@getpaseo/client";
-import { serializeRelayConnectionUri } from "@getpaseo/protocol/daemon-endpoints";
 import type { HostTransportSpec } from "@getpaseo/protocol/host-target";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
@@ -22,7 +21,6 @@ import {
   type TestPaseoDaemon,
 } from "../../../../../server/src/server/test-utils/paseo-daemon.js";
 import { hashDaemonPassword } from "../../../../../server/src/server/auth.js";
-import { loadOrCreateDaemonKeyPair } from "../../../../../server/src/server/daemon-keypair.js";
 import { readLocalCredential } from "../../../../../server/src/server/local-credential.js";
 import { createBrowserProxyManager, type BrowserProxySessionLike } from "./proxy-manager.js";
 import {
@@ -141,56 +139,6 @@ async function httpGetThroughWire(wire: TunnelWireConnection, port: number): Pro
   ).toString("utf8");
 }
 
-/** A relay that pairs client and daemon sockets without decrypting, like relay.paseo.sh. */
-async function localRelay() {
-  const server = createHttpServer();
-  const wss = new WebSocketServer({ server, path: "/ws" });
-  let control: WebSocket | null = null;
-  let markControlReady!: () => void;
-  const controlReady = new Promise<void>((resolve) => {
-    markControlReady = resolve;
-  });
-  const clients = new Map<string, { socket: WebSocket; queued: [RawData, boolean][] }>();
-  let next = 0;
-  wss.on("connection", (socket, request) => {
-    const url = new URL(request.url ?? "/ws", "http://relay.test");
-    const connectionId = url.searchParams.get("connectionId");
-    if (url.searchParams.get("role") === "server" && !connectionId) {
-      control = socket;
-      socket.send(JSON.stringify({ type: "sync", connectionIds: [] }));
-      markControlReady();
-      return;
-    }
-    if (url.searchParams.get("role") === "client") {
-      const id = `conn-${++next}`;
-      const entry = { socket, queued: [] as [RawData, boolean][] };
-      clients.set(id, entry);
-      socket.on("message", (data, binary) => entry.queued.push([data, binary]));
-      control?.send(JSON.stringify({ type: "connected", connectionId: id }));
-      return;
-    }
-    const peer = connectionId ? clients.get(connectionId) : undefined;
-    if (!peer) {
-      socket.close(1008, "Unknown connectionId");
-      return;
-    }
-    for (const [data, binary] of peer.queued) socket.send(data, { binary });
-    peer.socket.removeAllListeners("message");
-    peer.socket.on("message", (data, binary) => socket.send(data, { binary }));
-    socket.on("message", (data, binary) => peer.socket.send(data, { binary }));
-    peer.socket.on("close", () => socket.close());
-    socket.on("close", () => peer.socket.close());
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  cleanup.push(async () => {
-    for (const socket of wss.clients) socket.terminate();
-    wss.close();
-    await closeServer(server);
-  });
-  return { endpoint: `127.0.0.1:${(server.address() as AddressInfo).port}`, controlReady };
-}
-
 /**
  * Puts an `ssh` on PATH that bridges stdio to the `-W host:port` target, so the
  * real SSH transport path runs without an sshd.
@@ -257,32 +205,6 @@ describe("openTunnelWireConnection", () => {
     const wire = await open(`tcp://127.0.0.1:${b.port}`, await ticketFor(b));
     expect(wire.ready.maxFramePayloadBytes).toBe(64 * 1024);
     expect(await httpGetThroughWire(wire, port)).toMatch(/^HTTP\/1\.1 200 OK[\s\S]*direct ok$/);
-  });
-
-  test("relay: the handshake runs inside the E2EE channel", async () => {
-    const port = await httpTarget("relay ok");
-    const relay = await localRelay();
-    const b = await daemon({
-      relayEnabled: true,
-      relayEndpoint: relay.endpoint,
-      relayUseTls: false,
-      relayRequireProtectedSecurity: true,
-    });
-    await relay.controlReady;
-    const { publicKeyB64 } = await loadOrCreateDaemonKeyPair(b.paseoHome);
-    const wire = await open(
-      serializeRelayConnectionUri({
-        offer: {
-          v: 2,
-          serverId: b.daemon.getServerId(),
-          daemonPublicKeyB64: publicKeyB64,
-          relay: { endpoint: relay.endpoint, useTls: false },
-          minimumSecurityMode: "protected",
-        },
-      }),
-      await ticketFor(b),
-    );
-    expect(await httpGetThroughWire(wire, port)).toMatch(/relay ok$/);
   });
 
   test.skipIf(process.platform === "win32")(

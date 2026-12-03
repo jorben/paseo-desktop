@@ -173,9 +173,6 @@ import type { TerminalManager } from "../terminal/terminal-manager.js";
 import { startWorkerTerminalManager } from "../terminal/worker-terminal-manager.js";
 import { withTerminalCreateHook } from "../terminal/terminal-create-hook.js";
 import { applyTerminalAgentHookSetting } from "../terminal/agent-hooks/terminal-agent-hook-setting.js";
-import { loadOrCreateDaemonKeyPair } from "./daemon-keypair.js";
-import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
-import { admitSecuredRelaySocket } from "./websocket/secure-relay-ingress.js";
 import type { PushNotifications, PushNotificationSender } from "./push/index.js";
 import { getOrCreateServerId } from "./server-id.js";
 import { resolveDaemonVersion } from "./daemon-version.js";
@@ -227,18 +224,6 @@ import {
   createAgentCommand,
   type CreateAgentCommandDependencies,
 } from "./agent/create-agent/create.js";
-import { archiveAgentCommand, cancelAgentRunCommand } from "./agent/lifecycle-command.js";
-import { CreateAgentLifecycleDispatch } from "./agent/create-agent-lifecycle-dispatch.js";
-import {
-  HubRelationshipController,
-  type HubRelationshipClock,
-  type HubRelationshipRetryPolicy,
-} from "./hub/relationship-controller.js";
-import {
-  DirectHubRelationshipRemote,
-  type HubRelationshipRemote,
-} from "./hub/relationship-remote.js";
-import { DaemonExecutions } from "./hub/daemon-executions.js";
 import { PluginService } from "./plugins/index.js";
 import {
   closeWorkspaceServiceTunnels,
@@ -465,10 +450,6 @@ export interface PaseoDaemonDependencies {
   lazyTerminalWorker?: boolean;
   speechService?: SpeechService;
   getTailscaleNetwork?: () => TailscaleNetwork;
-  hubRelationshipRemote?: HubRelationshipRemote;
-  hubRelationshipClock?: HubRelationshipClock;
-  hubRelationshipRetryPolicy?: HubRelationshipRetryPolicy;
-  createHubDaemonId?: () => string;
   serverFeatureOverrides?: {
     daemonStatusRpc?: boolean;
     relayConfig?: boolean;
@@ -520,9 +501,10 @@ function resolveExpressTrustProxySetting(config: PaseoDaemonConfig): true | stri
   return config.trustedProxies ?? ["loopback"];
 }
 
+// Fork: remote device control is removed. The relay is always off, whatever the config says.
 function createInitialRelayConfig(config: ResolvedDaemonSettings): MutableDaemonConfig["relay"] {
   return {
-    enabled: config.relayEnabled ?? true,
+    enabled: false,
     requireProtectedSecurity: config.relayRequireProtectedSecurity ?? true,
   };
 }
@@ -728,7 +710,6 @@ async function assemblePaseoDaemon({
   });
 
   const serverId = getOrCreateServerId(config.paseoHome, { logger });
-  const daemonKeyPair = await loadOrCreateDaemonKeyPair(config.paseoHome, logger);
   const managedProcesses = createBootstrapManagedProcessRegistry(config, logger);
   // Reconcile the helper-process ledger in the background so it never blocks the
   // daemon from coming up; terminating a live leftover can take a few seconds.
@@ -736,7 +717,6 @@ async function assemblePaseoDaemon({
   void reconcileManagedProcessLedger(managedProcesses, logger).catch((error) => {
     logger.warn({ err: error }, "Failed to reconcile managed helper process ledger");
   });
-  let relayRuntime: RelayRuntime | null = null;
 
   const staticDir = config.staticDir;
   const downloadTokenTtlMs = config.downloadTokenTtlMs ?? 60000;
@@ -1357,111 +1337,6 @@ async function assemblePaseoDaemon({
   };
   const createAgent = (input: Parameters<typeof createAgentCommand>[1]) =>
     createAgentCommand(createAgentCommandDependencies, input);
-  const archiveWorkspaceByIdExternal = (workspaceId: string, requestId: string) =>
-    archiveByScope(
-      {
-        lifecycle: pluginRuntime,
-        paseoHome: config.paseoHome,
-        paseoWorktreesBaseRoot: config.worktreesRoot,
-        worktreeManagers: pluginRuntime,
-        workspaceArchiveOperations,
-        github,
-        workspaceGitService,
-        agentManager,
-        agentStorage,
-        findWorkspaceIdForCwd: findWorkspaceIdForCwdExternal,
-        listActiveWorkspaces: listActiveWorkspacesExternal,
-        getWorkspace: (workspaceIdToGet) => workspaceRegistry.get(workspaceIdToGet),
-        archiveWorkspaceRecord: (workspaceIdToArchive, archivedAt) =>
-          archiveWorkspaceRecordExternal(workspaceIdToArchive, undefined, archivedAt),
-        emitWorkspaceUpdatesForWorkspaceIds: emitWorkspaceUpdatesExternal,
-        markWorkspaceArchiving,
-        clearWorkspaceArchiving,
-        killTerminalsForWorkspace: (workspaceIdToKill) =>
-          killTerminalsForWorkspace({ terminalManager, sessionLogger: logger }, workspaceIdToKill),
-        stopWorkspaceSetup: (workspaceIdToStop) => workspaceSetupRuntime.stop(workspaceIdToStop),
-        assertWorkspaceAutomationAllowed: (guardedWorkspaceId) =>
-          assertWorkspaceAutomationAllowedForWorkspace(workspaceRegistry, guardedWorkspaceId),
-        isCheckoutUntrusted: (checkoutPath) => isCheckoutUntrusted(workspaceRegistry, checkoutPath),
-        sessionLogger: logger,
-      },
-      { scope: { kind: "workspace", workspaceId }, requestId },
-    );
-  const hubAgentLifecycle = new CreateAgentLifecycleDispatch({
-    lifecycle: pluginRuntime,
-    paseoHome: config.paseoHome,
-    worktreesRoot: config.worktreesRoot,
-    worktreeManagers: pluginRuntime,
-    workspaceArchiveOperations,
-    getWorkspace: (workspaceId) => workspaceRegistry.get(workspaceId),
-    assertWorkspaceAutomationAllowed: (guardedWorkspaceId) =>
-      assertWorkspaceAutomationAllowedForWorkspace(workspaceRegistry, guardedWorkspaceId),
-    isCheckoutUntrusted: (checkoutPath) => isCheckoutUntrusted(workspaceRegistry, checkoutPath),
-    agentManager,
-    agentStorage,
-    github,
-    workspaceGitService,
-    createPaseoWorktreeWorkflow: createPaseoWorktreeForTools,
-    archiveAgentForClose: (agentId) =>
-      archiveAgentCommand({ agentManager, agentStorage, logger }, agentId),
-    findWorkspaceIdForCwd: findWorkspaceIdForCwdExternal,
-    listActiveWorkspaces: listActiveWorkspacesExternal,
-    archiveWorkspaceRecord: (workspaceId) => archiveWorkspaceRecordExternal(workspaceId),
-    emit: emitExternalSessionMessage,
-    emitAgentRemove: async () => undefined,
-    emitWorkspaceUpdatesForWorkspaceIds: emitWorkspaceUpdatesExternal,
-    markWorkspaceArchiving,
-    clearWorkspaceArchiving,
-    killTerminalsForWorkspace: (workspaceId) =>
-      killTerminalsForWorkspace({ terminalManager, sessionLogger: logger }, workspaceId),
-    logger,
-  });
-  const hubRelationships = new HubRelationshipController({
-    paseoHome: config.paseoHome,
-    hostname: getHostName(),
-    serverId,
-    daemonPublicKey: daemonKeyPair.publicKeyB64,
-    logger,
-    remote: dependencies.hubRelationshipRemote ?? new DirectHubRelationshipRemote(),
-    clock: dependencies.hubRelationshipClock,
-    retryPolicy: dependencies.hubRelationshipRetryPolicy,
-    createDaemonId: dependencies.createHubDaemonId,
-    attachSocket: async (socket, options) => {
-      if (!wsServer) throw new Error("WebSocket server is not running");
-      await wsServer.attachExternalSocket(
-        socket,
-        { transport: "hub", hubDaemonId: options.daemonId },
-        {
-          principalId: options.principalId,
-          permissions: options.permissions,
-          hubExecutionAgents: options.agents,
-        },
-        options.sessionProtocol === "legacy"
-          ? {
-              type: "hello",
-              clientId: `hub:${options.daemonId}`,
-              clientType: "hub",
-              protocolVersion: 1,
-            }
-          : undefined,
-      );
-    },
-    updateAttachedPermissions: (principalId, permissions) => {
-      if (!wsServer) throw new Error("WebSocket server is not running");
-      wsServer.updatePrincipalPermissions(principalId, permissions);
-    },
-    createExecutionAgents: (daemonId) =>
-      new DaemonExecutions({
-        daemonId,
-        agentManager,
-        agentStorage,
-        createAgent,
-        interruptAgent: (agentId) => cancelAgentRunCommand({ agentManager, logger }, agentId),
-        archiveWorkspace: archiveWorkspaceByIdExternal,
-        cleanupFailedCreate: (input) =>
-          hubAgentLifecycle.cleanupCreatedWorktreeAfterFailedAgentCreate(input),
-      }),
-  });
 
   const createScheduleLocalWorkspaceExternal = async (input: {
     cwd: string;
@@ -1957,11 +1832,6 @@ async function assemblePaseoDaemon({
             daemonConfigStore.onFieldChange("appendSystemPrompt", (value) => {
               agentManager.setAppendSystemPrompt(typeof value === "string" ? value : "");
             });
-            const relayEnabled = config.relayEnabled ?? true;
-            const relayEndpoint = config.relayEndpoint ?? "relay.paseo.sh:443";
-            const relayPublicEndpoint = config.relayPublicEndpoint ?? relayEndpoint;
-            const relayUseTls = config.relayUseTls ?? relayEndpoint === "relay.paseo.sh:443";
-            const relayPublicUseTls = config.relayPublicUseTls ?? relayUseTls;
             if (boundListenTarget.type === "tcp") {
               logger.info(
                 {
@@ -2000,7 +1870,8 @@ async function assemblePaseoDaemon({
                 getAllowedOrigins: () => allowedOrigins,
                 getHostnames: () => configuredHostnames,
                 daemonStatusRpc: dependencies.serverFeatureOverrides?.daemonStatusRpc,
-                relayConfig: dependencies.serverFeatureOverrides?.relayConfig,
+                // Fork: never advertise relay config; the relay is removed.
+                relayConfig: false,
                 startPaused: true,
               },
               workspaceAutoName,
@@ -2037,27 +1908,16 @@ async function assemblePaseoDaemon({
                 listen: formatListenTarget(boundListenTarget ?? listenTarget),
                 getListenStatus: listeners.refreshStatus,
                 isTailscaleEndpoint: listeners.isTailscaleEndpoint,
-                setTailscaleEnabled: (enabled, localEndpoint, confirmed) =>
-                  daemonConfigStore.setTailscaleEnabled(enabled, localEndpoint, confirmed),
                 worktreesRoot: config.worktreesRoot,
                 get appBaseUrl() {
                   return appBaseUrl;
                 },
                 desktopManaged: config.desktopManaged === true,
-                getRelayConfig: () => ({
-                  ...(relayRuntime?.getConfig() ?? {
-                    enabled: daemonConfigStore.get().relay?.enabled ?? relayEnabled,
-                    endpoint: relayEndpoint,
-                    publicEndpoint: relayPublicEndpoint,
-                    useTls: relayUseTls,
-                    publicUseTls: relayPublicUseTls,
-                  }),
-                  requireProtectedSecurity:
-                    daemonConfigStore.get().relay?.requireProtectedSecurity !== false,
-                }),
+                // Fork: the relay is removed, so there is no relay config to report.
+                getRelayConfig: () => null,
               },
               browserToolsBroker,
-              hubRelationships,
+              undefined,
               workspaceSetupRuntime,
               pluginRuntime,
               orchestrationSkills,
@@ -2081,40 +1941,6 @@ async function assemblePaseoDaemon({
             await changeRequestWatches.start();
             await listeners.apply(config.listen);
             wsServer.beginAcceptingConnections();
-            const relaySecurityLogger = logger.child({ module: "relay-security" });
-            relayRuntime = createRelayRuntime({
-              config: {
-                enabled: relayEnabled,
-                endpoint: relayEndpoint,
-                publicEndpoint: relayPublicEndpoint,
-                useTls: relayUseTls,
-                publicUseTls: relayPublicUseTls,
-              },
-              logger,
-              attachSocket: (ws, metadata) =>
-                admitSecuredRelaySocket(
-                  ws,
-                  {
-                    daemonKeyPair: daemonKeyPair.keyPair,
-                    logger: relaySecurityLogger,
-                    requireProtectedMode: () =>
-                      daemonConfigStore.get().relay?.requireProtectedSecurity !== false,
-                  },
-                  async (secured) => {
-                    if (!wsServer) throw new Error("WebSocket server is not ready");
-                    await wsServer.attachExternalSocket(secured.socket, {
-                      ...metadata,
-                      transport: "relay",
-                      securityMode: secured.securityMode,
-                    });
-                  },
-                ),
-              serverId,
-            });
-            daemonConfigStore.onFieldChange("relay.enabled", (value) => {
-              relayRuntime?.setEnabled(value === true);
-            });
-            await hubRelationships.start();
           };
 
           logAndResolve().then(resolve, reject);
@@ -2171,7 +1997,6 @@ async function assemblePaseoDaemon({
       unsubscribePluginProviders();
       unsubscribeObservedUsage();
       unsubscribeServiceTunnelStatus();
-      await hubRelationships.stop();
       workspaceReconciliation.dispose();
       scriptHealthMonitor.stop();
       unsubscribeIdleRuntimeCleanup();
@@ -2242,7 +2067,6 @@ async function assemblePaseoDaemon({
       }
       await speechService.stop();
       await scheduleService.stop().catch(() => undefined);
-      await relayRuntime?.stop().catch(() => undefined);
       await listeners.stop();
       if (wsServer) {
         await wsServer.close();

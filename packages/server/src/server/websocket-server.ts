@@ -2357,10 +2357,7 @@ export class VoiceAssistantWebSocketServer {
         ...(this.advertiseDaemonStatusRpc ? { daemonStatusRpc: true } : {}),
         // COMPAT(daemonConfigReload): added in v0.4.0, remove gate after 2027-02-14.
         daemonConfigReload: true,
-        // COMPAT(tailscale): added in v0.16.0, remove after 2027-05-25 once daemon floor >= v0.16.0.
-        ...(this.advertiseDaemonStatusRpc && this.daemonRuntimeConfig?.setTailscaleEnabled
-          ? { tailscale: true }
-          : {}),
+        // Fork: Tailscale listening is removed, so the `tailscale` feature is never advertised.
         // COMPAT(connectedClients): added in v0.19.0, remove gate after 2027-06-01.
         connectedClients: true,
         // COMPAT(speechSettings): added in v0.12.0, remove gate after 2027-04-18.
@@ -2478,7 +2475,8 @@ export class VoiceAssistantWebSocketServer {
         // COMPAT(workspaceMarkUnread): added in v0.5.0, remove after 2027-08-20.
         workspaceMarkUnread: true,
         // COMPAT(hubRelationship): added in v0.1.X, drop the gate when floor >= v0.1.X.
-        hubRelationship: true,
+        // Fork: Paseo Hub is removed; advertise it only when a relationship manager exists.
+        ...(this.hubRelationships ? { hubRelationship: true } : {}),
         // COMPAT(projectGithubClone): added in v0.1.108, remove gate after 2027-01-15.
         projectGithubClone: true,
         // COMPAT(workspaceGithubRepositorySearch): added in v0.1.108, remove gate after 2027-01-15.

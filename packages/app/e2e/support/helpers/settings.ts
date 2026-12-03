@@ -69,7 +69,6 @@ type HostSection =
   | "usage"
   | "terminals"
   | "plugins"
-  | "devices"
   | "daemon";
 
 export async function openSettingsSection(page: Page, section: SettingsSection): Promise<void> {

@@ -57,7 +57,7 @@ describe("onboarding model", () => {
     expect(model.getState()).toMatchObject({
       status: "open",
       serverId: "local",
-      steps: ["appearance", "providers", "projects", "orchestration", "phone"],
+      steps: ["appearance", "providers", "projects", "orchestration"],
       stepIndex: 0,
     });
   });

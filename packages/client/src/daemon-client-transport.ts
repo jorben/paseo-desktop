@@ -14,12 +14,8 @@ export {
   normalizeTransportPayload,
   safeRandomId,
 } from "./daemon-client-transport-utils.js";
-export {
-  createEncryptedTransport,
-  createRelayE2eeTransportFactory,
-  createRelayUpgradeTransportFactory,
-  describeEndpointSecurityClose,
-} from "./daemon-client-relay-e2ee-transport.js";
+// Fork: the relay E2EE transport is removed with remote device control.
+export { describeEndpointSecurityClose } from "./daemon-client-relay-utils.js";
 export {
   bindWsHandler,
   createWebSocketTransportFactory,

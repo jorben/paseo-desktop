@@ -322,12 +322,8 @@ async function closeAddHostAndChangeTheme(page: import("@playwright/test").Page)
 test("Add host draws its text fields as bordered inputs", async ({ page }) => {
   await gotoAppShell(page);
 
-  await test.step("the pairing link field", async () => {
-    await openSidebarAddHost(page);
-    await selectHostConnectionType(page, "relay");
-    await expectAddHostFieldDrawnAsInput(page, "pair-link-input");
-    await page.getByTestId("pair-link-cancel").click();
-  });
+  // Fork: the pairing link field is removed with remote device control.
+  await openSidebarAddHost(page);
 
   await test.step("the direct connection fields", async () => {
     await selectHostConnectionType(page, "direct");

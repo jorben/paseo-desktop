@@ -192,24 +192,6 @@ export async function finishSetup(page: Page): Promise<void> {
   await expect(setupModal(page)).toHaveCount(0);
 }
 
-/** Opens the Phone step's Relay row: the pair device modal, over setup. */
-export async function openRelayPairingFromSetup(page: Page): Promise<Locator> {
-  await setupModal(page).getByRole("button", { name: "Relay", exact: true }).click();
-  const pairing = page.getByTestId("devices-relay-pairing");
-  await expect(pairing).toBeVisible();
-  return pairing;
-}
-
-export async function closeRelayPairing(pairing: Locator): Promise<void> {
-  await pairing.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(pairing).toHaveCount(0);
-}
-
-export async function expectTailscaleSwitchDisabled(page: Page): Promise<void> {
-  const setup = setupModal(page);
-  await expect(setup.getByRole("switch", { name: "Tailscale", exact: true })).toBeDisabled();
-}
-
 export interface SetupHost {
   serverId: string;
   port: number;

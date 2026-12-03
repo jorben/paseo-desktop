@@ -8,7 +8,7 @@ import { ClaudeAgentClient } from "./agent/providers/claude/agent.js";
 import http from "node:http";
 import { createServer as createNetServer } from "node:net";
 import path from "node:path";
-import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import pino from "pino";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
@@ -25,7 +25,6 @@ import {
 import { AgentStorage, type StoredAgentRecord } from "./agent/agent-storage.js";
 import { ensureAgentLoaded, loadAgentHistory } from "./agent/agent-loading.js";
 import { AgentManagerShuttingDownError } from "./agent/agent-manager.js";
-import { generateLocalPairingOffer } from "./pairing-offer.js";
 import { createTestPaseoDaemon } from "./test-utils/paseo-daemon.js";
 import { createTestAgentClients } from "./test-utils/fake-agent-client.js";
 import { DaemonClient } from "./test-utils/daemon-client.js";
@@ -37,15 +36,6 @@ import {
   snapshotGitCommandRuntimeMetrics,
 } from "../utils/run-git-command.js";
 import { DEFAULT_GIT_PROCESS_POLICY } from "../utils/git-process-scheduler.js";
-import type {
-  HubEnrollment,
-  HubEnrollmentResult,
-  HubRelationshipRemote,
-  HubRevocation,
-  HubSocketConnection,
-  HubSocketCredentials,
-  HubSocketEvents,
-} from "./hub/relationship-remote.js";
 
 interface HeldAgentClose {
   started: Promise<void>;
@@ -67,247 +57,6 @@ type WebSocketProbeResult =
 describe("paseo daemon bootstrap", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  test("switches Tailscale live and requires confirmation from the extra listener", async () => {
-    let tailscaleAddress: string | null = null;
-    const daemon = await createTestPaseoDaemon({
-      relayEnabled: false,
-      getTailscaleNetwork: () => ({
-        addresses: tailscaleAddress ? [tailscaleAddress] : [],
-        otherAddresses: new Set(),
-      }),
-    });
-    const local = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
-    const address = `127.0.0.2:${daemon.port}`;
-    const remote = new DaemonClient({ url: `ws://${address}/ws` });
-
-    try {
-      const configPath = path.join(daemon.paseoHome, "config.json");
-      await writeFile(
-        configPath,
-        JSON.stringify({ version: 1, daemon: { listen: daemon.config.listen } }),
-      );
-      await local.connect();
-      expect(local.getLastServerInfoMessage()?.features?.tailscale).toBe(true);
-      const initial = await local.getDaemonStatus();
-      expect(initial.tailscale?.state).toBe("unavailable");
-
-      tailscaleAddress = "127.0.0.2";
-      expect((await local.getDaemonStatus()).tailscale?.state).toBe("off");
-      expect(await local.setTailscaleEnabled(true)).toMatchObject({
-        tailscale: { address, state: "on" },
-        extraListeners: [{ address, state: "listening" }],
-      });
-      expect(JSON.parse(await readFile(configPath, "utf8")).daemon.listen).toBe(
-        `${daemon.config.listen},${address}`,
-      );
-
-      await remote.connect();
-      expect(remote.getLastServerInfoMessage()?.serverId).toBe(initial.serverId);
-      const [mainStatus, tailscaleStatus] = await Promise.all([
-        local.getDaemonStatus({ includeProviders: false }),
-        remote.getDaemonStatus({ includeProviders: false }),
-      ]);
-      expect([mainStatus.tailscale, tailscaleStatus.tailscale]).toMatchObject([
-        { address, state: "on", disconnectsCurrentConnection: false },
-        { address, state: "on", disconnectsCurrentConnection: true },
-      ]);
-      expect(await remote.setTailscaleEnabled(false)).toMatchObject({
-        confirmationRequired: true,
-        tailscale: tailscaleStatus.tailscale,
-      });
-      expect(await local.setTailscaleEnabled(true)).toMatchObject({
-        confirmationRequired: false,
-        tailscale: mainStatus.tailscale,
-      });
-      expect(await remote.setTailscaleEnabled(false, true)).toMatchObject({
-        confirmationRequired: false,
-        tailscale: { state: "off", disconnectsCurrentConnection: false },
-      });
-      await expect.poll(() => remote.isConnected).toBe(false);
-
-      expect(JSON.parse(await readFile(configPath, "utf8")).daemon.listen).toBe(
-        daemon.config.listen,
-      );
-      expect(await local.getDaemonStatus()).toMatchObject({
-        pid: initial.pid,
-        listen: initial.listen,
-        tailscale: { state: "off" },
-        extraListeners: [],
-      });
-    } finally {
-      await Promise.all([remote.close(), local.close()]);
-      await daemon.close();
-    }
-  });
-
-  test.each([
-    { condition: "the interface goes away", nextAddress: null, nextState: "unavailable" },
-    { condition: "the interface gets a new IP", nextAddress: "100.127.255.253", nextState: "off" },
-  ])(
-    "turns off a saved Tailscale listener after $condition",
-    async ({ nextAddress, nextState }) => {
-      let tailscaleAddress: string | null = "100.127.255.254";
-      const daemon = await createTestPaseoDaemon({
-        relayEnabled: false,
-        getTailscaleNetwork: () => ({
-          addresses: tailscaleAddress ? [tailscaleAddress] : [],
-          otherAddresses: new Set(),
-        }),
-      });
-      const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
-      const configPath = path.join(daemon.paseoHome, "config.json");
-      const originalAddress = `100.127.255.254:${daemon.port}`;
-      const unrelatedAddress = `127.0.0.3:${daemon.port}`;
-      const originalListen = `${daemon.config.listen},${unrelatedAddress}`;
-      const readListen = async () => JSON.parse(await readFile(configPath, "utf8")).daemon.listen;
-
-      try {
-        await writeFile(
-          configPath,
-          JSON.stringify({ version: 1, daemon: { listen: originalListen } }),
-        );
-        await client.connect();
-        await client.reloadDaemonConfig();
-        await client.setTailscaleEnabled(true);
-        expect(await readListen()).toBe(`${originalListen},${originalAddress}`);
-
-        tailscaleAddress = nextAddress;
-        expect((await client.getDaemonStatus()).tailscale).toMatchObject({
-          address: originalAddress,
-          state: "waiting",
-        });
-        expect(await client.setTailscaleEnabled(false)).toMatchObject({
-          tailscale: { address: null, state: nextState },
-          extraListeners: [{ address: unrelatedAddress }],
-        });
-        expect(await readListen()).toBe(originalListen);
-      } finally {
-        await client.close();
-        await daemon.close();
-      }
-    },
-  );
-
-  test("re-probes a waiting Tailscale listener immediately on getDaemonStatus", async () => {
-    const blocker = createNetServer().listen(0, "127.0.0.2");
-    await once(blocker, "listening");
-    const bound = blocker.address();
-    if (!bound || typeof bound === "string") throw new Error("Expected TCP");
-    const address = `127.0.0.2:${bound.port}`;
-    const daemon = await createTestPaseoDaemon({
-      relayEnabled: false,
-      listenPort: bound.port,
-      getTailscaleNetwork: () => ({ addresses: ["127.0.0.2"], otherAddresses: new Set() }),
-    });
-    const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
-
-    try {
-      const configPath = path.join(daemon.paseoHome, "config.json");
-      await writeFile(
-        configPath,
-        JSON.stringify({ version: 1, daemon: { listen: daemon.config.listen } }),
-      );
-      await client.connect();
-      expect(await client.setTailscaleEnabled(true)).toMatchObject({
-        tailscale: { address, state: "waiting" },
-        extraListeners: [{ address, state: "waiting" }],
-      });
-
-      await new Promise<void>((resolve) => blocker.close(() => resolve()));
-      expect(await client.getDaemonStatus({ includeProviders: false })).toMatchObject({
-        tailscale: { address, state: "on" },
-        extraListeners: [{ address, state: "listening" }],
-      });
-      expect((await fetch(`http://${address}/api/health`)).ok).toBe(true);
-    } finally {
-      await client.close();
-      await daemon.close();
-      blocker.close();
-    }
-  });
-
-  test("keeps Tailscale on its original port across a main port change", async () => {
-    const tailscaleIp = "127.0.0.2";
-    const carrierNatIp = "100.127.255.254";
-    const dependencies = {
-      getTailscaleNetwork: () => ({
-        addresses: [tailscaleIp],
-        otherAddresses: new Set([carrierNatIp]),
-      }),
-    };
-    const original = await createTestPaseoDaemon({ ...dependencies, cleanup: false });
-    const oldAddress = `${tailscaleIp}:${original.port}`;
-    const first = new DaemonClient({ url: `ws://127.0.0.1:${original.port}/ws` });
-    const configPath = path.join(original.paseoHome, "config.json");
-    const persist = (listen: string) =>
-      writeFile(configPath, JSON.stringify({ version: 1, daemon: { listen } }));
-    const readListen = async () => JSON.parse(await readFile(configPath, "utf8")).daemon.listen;
-    let restarted: Awaited<ReturnType<typeof createPaseoDaemon>> | undefined;
-    let local: DaemonClient | undefined;
-    let remote: DaemonClient | undefined;
-    try {
-      await first.connect();
-      await first.setTailscaleEnabled(true);
-      const [, savedExtra] = (await readListen()).split(",");
-      expect(savedExtra).toBe(oldAddress);
-
-      const newPort = await findFreePort();
-      const newMain = `127.0.0.1:${newPort}`;
-      await persist(`${newMain},${savedExtra}`);
-      await first.close();
-      await original.close();
-      restarted = await createPaseoDaemon(
-        { ...original.config, listen: loadConfig(original.paseoHome, { env: {} }).listen },
-        pino({ level: "silent" }),
-        {
-          ...dependencies,
-          builtinPlugins: new BuiltinPluginLoader(undefined, []),
-          lazyTerminalWorker: true,
-        },
-      );
-      await restarted.start();
-
-      local = new DaemonClient({ url: `ws://${newMain}/ws` });
-      remote = new DaemonClient({ url: `ws://${oldAddress}/ws` });
-      await Promise.all([local.connect(), remote.connect()]);
-      expect((await local.getDaemonStatus()).tailscale).toMatchObject({
-        state: "on",
-        address: oldAddress,
-      });
-      expect(await local.setTailscaleEnabled(true)).toMatchObject({
-        extraListeners: [{ address: oldAddress, state: "listening" }],
-      });
-      expect(await readListen()).toBe(`${newMain},${oldAddress}`);
-
-      const anotherTailscale = `${tailscaleIp}:${newPort}`;
-      const carrierNat = `${carrierNatIp}:${original.port}`;
-      await persist(`${newMain},${oldAddress},${carrierNat},${anotherTailscale}`);
-      await local.reloadDaemonConfig();
-      expect((await fetch(`http://${anotherTailscale}/api/health`)).ok).toBe(true);
-      expect((await local.getDaemonStatus()).tailscale?.address).toBe(oldAddress);
-      expect(await remote.setTailscaleEnabled(false)).toMatchObject({
-        confirmationRequired: true,
-        tailscale: { state: "on", address: oldAddress },
-      });
-      expect(await remote.setTailscaleEnabled(false, true)).toMatchObject({
-        confirmationRequired: false,
-        tailscale: { state: "off" },
-        extraListeners: [{ address: carrierNat }],
-      });
-      await expect.poll(() => remote.isConnected).toBe(false);
-      await expect(fetch(`http://${anotherTailscale}/api/health`)).rejects.toThrow();
-      expect(await readListen()).toBe(`${newMain},${carrierNat}`);
-    } finally {
-      await Promise.all([first.close(), local?.close(), remote?.close()]);
-      if (restarted) await restarted.stop();
-      else await original.close();
-      await Promise.all([
-        rm(path.dirname(original.paseoHome), { recursive: true, force: true }),
-        rm(original.staticDir, { recursive: true, force: true }),
-      ]);
-    }
   });
 
   test("reload changes only the extra TCP listeners without replacing the main endpoint", async () => {
@@ -350,55 +99,6 @@ describe("paseo daemon bootstrap", () => {
       await expect(fetch(`http://${address}/api/health`)).rejects.toThrow();
     } finally {
       await local.close();
-      await daemon.close();
-    }
-  });
-
-  test("switching Tailscale preserves unrelated live listeners and pending listen edits", async () => {
-    const carrierNatIp = "100.127.255.254";
-    const daemon = await createTestPaseoDaemon({
-      relayEnabled: false,
-      getTailscaleNetwork: () => ({
-        addresses: ["127.0.0.2"],
-        otherAddresses: new Set([carrierNatIp]),
-      }),
-    });
-    const tailscale = `127.0.0.2:${daemon.port}`;
-    const live = `127.0.0.3:${daemon.port}`;
-    const pending = `127.0.0.4:${daemon.port}`;
-    const carrierNat = `${carrierNatIp}:${daemon.port}`;
-    const local = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
-    const other = new DaemonClient({ url: `ws://${live}/ws` });
-    const configPath = path.join(daemon.paseoHome, "config.json");
-    const persist = (listen: string) =>
-      writeFile(configPath, JSON.stringify({ version: 1, daemon: { listen } }));
-    try {
-      await local.connect();
-      await persist(`${daemon.config.listen},${live},${carrierNat}`);
-      await local.reloadDaemonConfig();
-      await other.connect();
-
-      // Leave another addition and removal pending in config.json across both toggles.
-      await persist(`${daemon.config.listen},${carrierNat},${pending}`);
-      expect(await local.setTailscaleEnabled(true)).toMatchObject({
-        extraListeners: [{ address: live }, { address: carrierNat }, { address: tailscale }],
-      });
-      expect(JSON.parse(await readFile(configPath, "utf8")).daemon.listen).toBe(
-        `${daemon.config.listen},${carrierNat},${pending},${tailscale}`,
-      );
-
-      expect(await other.setTailscaleEnabled(false)).toMatchObject({
-        confirmationRequired: false,
-        extraListeners: [{ address: live }, { address: carrierNat }],
-      });
-      expect((await other.getDaemonStatus({ includeProviders: false })).tailscale?.state).toBe(
-        "off",
-      );
-      expect(JSON.parse(await readFile(configPath, "utf8")).daemon.listen).toBe(
-        `${daemon.config.listen},${carrierNat},${pending}`,
-      );
-    } finally {
-      await Promise.all([other.close(), local.close()]);
       await daemon.close();
     }
   });
@@ -590,7 +290,7 @@ describe("paseo daemon bootstrap", () => {
           "daemon.git.maxProcessesPerSecond",
           "daemon.hostnames",
           "daemon.mcp.enabled",
-          "daemon.relay.enabled",
+          // Fork: daemon.relay.enabled is not applied; the relay always stays off.
           "daemon.trustedProxies",
         ],
         restartRequiredPaths: [],
@@ -636,10 +336,9 @@ describe("paseo daemon bootstrap", () => {
           workspaceId: undefined,
         }),
       ).rejects.toThrow(/disabled/i);
-      expect((await client.getDaemonStatus()).relay?.enabled).toBe(true);
-      expect((await client.getDaemonPairingOffer()).url).toContain(
-        "https://after.example.test/#offer=",
-      );
+      // Fork: the relay is removed, so turning it on in config never starts it or mints an offer.
+      expect((await client.getDaemonStatus()).relay).toBeNull();
+      expect(await client.getDaemonPairingOffer()).toMatchObject({ url: "", relayEnabled: false });
     } finally {
       configureGitProcessPolicy(DEFAULT_GIT_PROCESS_POLICY);
       await client?.close().catch(() => undefined);
@@ -910,45 +609,6 @@ describe("paseo daemon bootstrap", () => {
     }
   });
 
-  // SQLite removes paseo.db's WAL file when the last connection closes cleanly.
-  test("closes paseo.db when the daemon fails to start", async () => {
-    const paseoHomeRoot = await mkdtemp(path.join(os.tmpdir(), "paseo-failed-start-"));
-    const paseoHome = path.join(paseoHomeRoot, ".paseo");
-    // A directory where the keypair file belongs makes construction throw after paseo.db opens.
-    const keyPairPath = path.join(paseoHome, "daemon-keypair.json");
-    await mkdir(path.join(keyPairPath, "blocked"), { recursive: true });
-    const config: PaseoDaemonConfig = {
-      listen: "127.0.0.1:0",
-      paseoHome,
-      corsAllowedOrigins: [],
-      hostnames: true,
-      mcpEnabled: false,
-      mcpDebug: false,
-      agentClients: createTestAgentClients(),
-      agentStoragePath: path.join(paseoHome, "agents"),
-      relayEnabled: false,
-      appBaseUrl: "https://app.paseo.sh",
-      openai: undefined,
-      speech: undefined,
-    };
-    try {
-      await expect(
-        createPaseoDaemon(config, pino({ level: "silent" }), {
-          builtinPlugins: new BuiltinPluginLoader(undefined, []),
-          lazyTerminalWorker: true,
-        }),
-      ).rejects.toThrow();
-      await access(path.join(paseoHome, "paseo.db"));
-      await expect(access(path.join(paseoHome, "paseo.db-wal"))).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-    } finally {
-      // The keypair loader narrows the directory's mode to a private file's.
-      await chmod(keyPairPath, 0o700);
-      await rm(paseoHomeRoot, { recursive: true, force: true });
-    }
-  });
-
   test("closes paseo.db when an earlier shutdown step fails", async () => {
     const daemonHandle = await createTestPaseoDaemon();
     const credentialPath = path.join(daemonHandle.paseoHome, "local-credential");
@@ -1017,108 +677,6 @@ describe("paseo daemon bootstrap", () => {
       }
     } finally {
       await daemonHandle.close();
-    }
-  });
-
-  test("relay config changes during Hub enrollment reach the live runtime", async () => {
-    const paseoHomeRoot = await mkdtemp(path.join(os.tmpdir(), "paseo-relay-startup-"));
-    const paseoHome = path.join(paseoHomeRoot, ".paseo");
-    const staticDir = await mkdtemp(path.join(os.tmpdir(), "paseo-static-"));
-    await mkdir(paseoHome, { recursive: true });
-    await writeFile(
-      path.join(paseoHome, "hub-relationship.json"),
-      `${JSON.stringify({
-        version: 1,
-        state: "pending",
-        relationship: {
-          daemonId: "daemon-startup-race",
-          idempotencyKey: "enrollment-startup-race",
-          hubOrigin: "https://hub.test",
-          createdAt: "2026-07-31T00:00:00.000Z",
-          scopes: ["hub.execution.*"],
-        },
-        credential: { secret: "credential" },
-        enrollment: { token: "enrollment-token" },
-        identity: { serverId: "server-startup-race", daemonPublicKey: "public-key" },
-      })}\n`,
-      "utf-8",
-    );
-
-    let markEnrollmentStarted: () => void = () => undefined;
-    const enrollmentStarted = new Promise<void>((resolve) => {
-      markEnrollmentStarted = resolve;
-    });
-    let releaseEnrollment: () => void = () => undefined;
-    const enrollmentReleased = new Promise<void>((resolve) => {
-      releaseEnrollment = resolve;
-    });
-    const remote: HubRelationshipRemote = {
-      async enroll(input: HubEnrollment): Promise<HubEnrollmentResult> {
-        markEnrollmentStarted();
-        await enrollmentReleased;
-        return {
-          daemonId: input.daemonId,
-          permissions: input.permissions,
-          webSocketUrl: "wss://hub.test/daemon",
-        };
-      },
-      async updatePermissions(input) {
-        return { permissions: input.permissions };
-      },
-      async revoke(_input: HubRevocation): Promise<void> {},
-      openSocket(_input: HubSocketCredentials, _events: HubSocketEvents): HubSocketConnection {
-        return { close: () => undefined };
-      },
-    };
-    const config: PaseoDaemonConfig = {
-      listen: "127.0.0.1:0",
-      paseoHome,
-      corsAllowedOrigins: [],
-      hostnames: true,
-      mcpEnabled: false,
-      staticDir,
-      mcpDebug: false,
-      agentClients: createTestAgentClients(),
-      agentStoragePath: path.join(paseoHome, "agents"),
-      relayEnabled: false,
-      relayEndpoint: "127.0.0.1:9",
-      relayUseTls: false,
-      appBaseUrl: "https://app.paseo.sh",
-      openai: undefined,
-      speech: undefined,
-    };
-    const daemon = await createPaseoDaemon(config, pino({ level: "silent" }), {
-      builtinPlugins: new BuiltinPluginLoader(undefined, []),
-      lazyTerminalWorker: true,
-      hubRelationshipRemote: remote,
-    });
-    const starting = daemon.start();
-    let client: DaemonClient | null = null;
-
-    try {
-      await enrollmentStarted;
-      const listenTarget = daemon.getListenTarget();
-      if (!listenTarget || listenTarget.type !== "tcp") {
-        throw new Error("Expected daemon TCP listener during Hub enrollment");
-      }
-      client = new DaemonClient({
-        url: `ws://127.0.0.1:${listenTarget.port}/ws`,
-        appVersion: "0.1.82",
-      });
-      await client.connect();
-      await client.patchDaemonConfig({ relay: { enabled: true } });
-      releaseEnrollment();
-      await starting;
-
-      const status = await client.getDaemonStatus();
-      expect(status.relay?.enabled).toBe(true);
-    } finally {
-      releaseEnrollment();
-      await starting.catch(() => undefined);
-      await client?.close().catch(() => undefined);
-      await daemon.stop().catch(() => undefined);
-      await rm(paseoHomeRoot, { recursive: true, force: true });
-      await rm(staticDir, { recursive: true, force: true });
     }
   });
 
@@ -1418,63 +976,6 @@ export default function contribute(plugin: unknown) {
         await client.close();
         await daemon.stop();
         await rm(paseoHome, { recursive: true, force: true });
-      }
-    },
-  );
-
-  // POSIX-only: Unix socket listen paths are invalid Windows listen targets.
-  test.skipIf(isPlatform("win32"))(
-    "generates a relay pairing offer for unix socket listeners",
-    async () => {
-      const paseoHomeRoot = await mkdtemp(path.join(os.tmpdir(), "paseo-socket-relay-"));
-      const paseoHome = path.join(paseoHomeRoot, ".paseo");
-      const staticDir = await mkdtemp(path.join(os.tmpdir(), "paseo-static-"));
-      const socketPath = path.join(paseoHomeRoot, "run", "paseo.sock,127.0.0.1:12345");
-      await mkdir(path.dirname(socketPath), { recursive: true });
-      await mkdir(paseoHome, { recursive: true });
-      const logger = pino({ level: "silent" });
-
-      const config: PaseoDaemonConfig = {
-        listen: socketPath,
-        paseoHome,
-        corsAllowedOrigins: [],
-        hostnames: true,
-        mcpEnabled: false,
-        staticDir,
-        mcpDebug: false,
-        agentClients: createTestAgentClients(),
-        agentStoragePath: path.join(paseoHome, "agents"),
-        relayEnabled: true,
-        relayEndpoint: "127.0.0.1:9",
-        relayPublicEndpoint: "127.0.0.1:9",
-        appBaseUrl: "https://app.paseo.sh",
-        openai: undefined,
-        speech: undefined,
-      };
-
-      const daemon = await createPaseoDaemon(config, logger, {
-        builtinPlugins: new BuiltinPluginLoader(undefined, []),
-        lazyTerminalWorker: true,
-      });
-
-      try {
-        await daemon.start();
-        expect(daemon.getListenTarget()).toEqual({ type: "socket", path: socketPath });
-        const pairing = await generateLocalPairingOffer({
-          paseoHome,
-          relayEnabled: true,
-          relayEndpoint: "127.0.0.1:9",
-          relayPublicEndpoint: "127.0.0.1:9",
-          appBaseUrl: "https://app.paseo.sh",
-          includeQr: false,
-        });
-        expect(pairing.relayEnabled).toBe(true);
-        expect(pairing.url?.startsWith("https://app.paseo.sh/#offer=")).toBe(true);
-      } finally {
-        await daemon.stop().catch(() => undefined);
-        await daemon.agentManager.flush().catch(() => undefined);
-        await rm(paseoHomeRoot, { recursive: true, force: true });
-        await rm(staticDir, { recursive: true, force: true });
       }
     },
   );

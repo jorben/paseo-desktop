@@ -118,7 +118,8 @@ describe("DaemonConfigStore", () => {
     }
   });
 
-  test("patch persists relay state and emits its field change", async () => {
+  // Fork: remote device control is removed, so the relay can never be turned on.
+  test("patch refuses to turn the relay on", async () => {
     const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-daemon-config-store-"));
     tempDirs.push(paseoHome);
     const store = new DaemonConfigStore(paseoHome, {
@@ -134,10 +135,10 @@ describe("DaemonConfigStore", () => {
     const changes: unknown[] = [];
     store.onFieldChange("relay.enabled", (value) => changes.push(value));
 
-    await store.patch({ relay: { enabled: true } });
+    await expect(store.patch({ relay: { enabled: true } })).rejects.toThrow(/not available/);
 
-    expect(changes).toEqual([true]);
-    expect(loadPersistedConfig(paseoHome).daemon?.relay?.enabled).toBe(true);
+    expect(changes).toEqual([]);
+    expect(loadPersistedConfig(paseoHome).daemon?.relay?.enabled).not.toBe(true);
   });
 
   test("patch persists the relay protected security requirement independently of relay enablement", async () => {
@@ -662,8 +663,9 @@ describe("DaemonConfigStore", () => {
   test("rolls back config when a field transition fails", async () => {
     const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-daemon-config-store-"));
     tempDirs.push(paseoHome);
+    // Fork: the relay can only be turned off, so the failing transition is the off switch.
     const store = new DaemonConfigStore(paseoHome, {
-      relay: { enabled: false },
+      relay: { enabled: true },
       mcp: { injectIntoAgents: false },
       browserTools: { enabled: false },
       providers: {},
@@ -673,16 +675,17 @@ describe("DaemonConfigStore", () => {
       appendSystemPrompt: "",
     });
     store.onFieldChange("relay.enabled", (enabled) => {
-      if (enabled === true) {
-        throw new Error("Relay transport failed to start");
+      if (enabled === false) {
+        throw new Error("Relay transport failed to stop");
       }
     });
+    const persistedBefore = loadPersistedConfig(paseoHome).daemon?.relay?.enabled;
 
-    await expect(store.patch({ relay: { enabled: true } })).rejects.toThrow(
-      "Relay transport failed to start",
+    await expect(store.patch({ relay: { enabled: false } })).rejects.toThrow(
+      "Relay transport failed to stop",
     );
-    expect(store.get().relay?.enabled).toBe(false);
-    expect(loadPersistedConfig(paseoHome).daemon?.relay?.enabled).toBe(false);
+    expect(store.get().relay?.enabled).toBe(true);
+    expect(loadPersistedConfig(paseoHome).daemon?.relay?.enabled).toBe(persistedBefore);
   });
 
   test("rolls back live owners when a later transactional owner fails", async () => {
@@ -736,7 +739,7 @@ describe("DaemonConfigStore", () => {
       { relayEnabledMutable: false },
     );
 
-    await expect(store.patch({ relay: { enabled: true } })).rejects.toThrow(
+    await expect(store.patch({ relay: { enabled: false } })).rejects.toThrow(
       "Relay is controlled by a daemon launch override",
     );
   });

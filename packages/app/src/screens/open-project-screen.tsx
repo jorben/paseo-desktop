@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { useRouter } from "expo-router";
-import { FolderOpen, Inbox, Plug, Smartphone } from "lucide-react-native";
+import { FolderOpen, Inbox, Plug } from "lucide-react-native";
 import { PaseoLogo } from "@/components/icons/paseo-logo";
 import { CommunityLinks } from "@/components/community-links";
 import { MenuHeader } from "@/components/headers/menu-header";
@@ -18,8 +18,6 @@ import {
   HEADER_INNER_HEIGHT_MOBILE,
   HEADER_TOP_PADDING_MOBILE,
 } from "@/constants/layout";
-import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
-import { PairDeviceModal } from "@/devices";
 import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
 import { WINDOW_CONTENT_DATASET } from "@/components/desktop/titlebar-drag-region";
 
@@ -31,8 +29,6 @@ export function OpenProjectScreen() {
   const openProjectPicker = useOpenAddProject();
   const importSession = useImportSession();
   const chooseHost = useHostChooser();
-  const localServerId = useLocalDaemonServerId();
-  const [isPairDeviceOpen, setIsPairDeviceOpen] = useState(false);
 
   const isCompactLayout = useIsCompactFormFactor();
 
@@ -45,9 +41,6 @@ export function OpenProjectScreen() {
   const handleOpenPicker = useCallback(() => {
     void openProjectPicker();
   }, [openProjectPicker]);
-
-  const handleOpenPairDevice = useCallback(() => setIsPairDeviceOpen(true), []);
-  const handleClosePairDevice = useCallback(() => setIsPairDeviceOpen(false), []);
 
   const handleOpenProviders = useCallback(() => {
     chooseHost({
@@ -96,27 +89,12 @@ export function OpenProjectScreen() {
               onPress={handleOpenProviders}
               testID="open-project-setup-providers"
             />
-            {localServerId ? (
-              <HomeTile
-                icon={Smartphone}
-                title={t("openProject.tiles.pairDevice.title")}
-                description={t("openProject.tiles.pairDevice.description")}
-                onPress={handleOpenPairDevice}
-                testID="open-project-pair-device"
-              />
-            ) : null}
           </View>
         </View>
         <View style={styles.communityRow}>
           <CommunityLinks />
         </View>
       </ScrollView>
-      <PairDeviceModal
-        serverId={localServerId ?? ""}
-        visible={isPairDeviceOpen}
-        onClose={handleClosePairDevice}
-        testID="open-project-pair-device-modal"
-      />
       {importSession.sheet}
     </View>
   );

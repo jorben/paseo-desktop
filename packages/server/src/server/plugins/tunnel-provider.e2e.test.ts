@@ -9,7 +9,6 @@ import type {
 } from "@getpaseo/protocol/messages";
 import { afterEach, describe, expect, test } from "vitest";
 import { resolveDaemonVersion } from "../daemon-version.js";
-import { BuiltinPluginLoader } from "./builtin/index.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestPaseoDaemon } from "../test-utils/paseo-daemon.js";
 
@@ -397,39 +396,6 @@ describe("pluggable tunnel providers E2E", () => {
         workspaceOnly.close(),
         tunnelOperator.close(),
       ]);
-      await daemon.close();
-    }
-  }, 60_000);
-
-  test("boots built-in cloudflared-tunnel and tailscale-funnel plugins cleanly without credentials", async () => {
-    const daemon = await createTestPaseoDaemon({
-      pluginsEnabled: false,
-      builtinPlugins: new BuiltinPluginLoader(undefined, [
-        "cloudflared-tunnel",
-        "tailscale-funnel",
-      ]),
-    });
-    const client = new DaemonClient({
-      url: `ws://127.0.0.1:${daemon.port}/ws`,
-      appVersion: "0.18.0",
-    });
-
-    try {
-      await client.connect();
-      const res = await sendRpc(
-        client,
-        { type: "tunnel.providers.list.request", requestId: "builtin-1" },
-        "tunnel.providers.list.response",
-      );
-      expect(res.providers.map((provider) => provider.id)).toEqual([
-        "cloudflared",
-        "tailscale-funnel",
-      ]);
-      for (const provider of res.providers) {
-        expect(["available", "unavailable"]).toContain(provider.availability.status);
-      }
-    } finally {
-      await client.close();
       await daemon.close();
     }
   }, 60_000);

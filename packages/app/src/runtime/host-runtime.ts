@@ -35,17 +35,10 @@ import {
   type HostColor,
   type HostIcon,
 } from "@/hosts/appearance";
-import {
-  buildDaemonWebSocketUrl,
-  buildRelayWebSocketUrl,
-  decodeOfferFragmentPayload,
-  normalizeHostPort,
-  parseRelayConnectionUri,
-  shouldUseTlsForDefaultHostedRelay,
-} from "@/utils/daemon-endpoints";
+import { buildDaemonWebSocketUrl, normalizeHostPort } from "@/utils/daemon-endpoints";
 import { resolveAppVersion } from "@/utils/app-version";
 import { resolveAppClientIdentity } from "@/devices/client-info";
-import { ConnectionOfferSchema, type ConnectionOffer } from "@getpaseo/protocol/connection-offer";
+import type { ConnectionOffer } from "@getpaseo/protocol/connection-offer";
 import { HostConfirmations, type HostConfirmationRequest } from "./host-confirmation";
 import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
 import { isWeb } from "@/constants/platform";
@@ -107,6 +100,9 @@ import { createAppWebSocketFactory } from "./websocket-factory";
 export type HostRuntimeConnectionStatus = "idle" | "connecting" | "online" | "offline" | "error";
 export type PairingNavigationTarget = "openProject" | "hostRoot" | "hostSettings";
 export type HostRegistryStatus = "loading" | "ready";
+
+const RELAY_REMOVED_MESSAGE =
+  "Relay connections are not available in this build: remote device control is removed.";
 
 /** One pairing flow started with `HostRuntimeStore.beginLinkPairing`. */
 export interface LinkPairing {
@@ -648,22 +644,8 @@ function createDefaultDeps(
           }),
         });
       }
-      return new DaemonClient({
-        ...base,
-        ...webSocketConfig,
-        url: buildRelayWebSocketUrl({
-          endpoint: connection.relayEndpoint,
-          useTls: connection.useTls ?? shouldUseTlsForDefaultHostedRelay(connection.relayEndpoint),
-          serverId: host.serverId,
-        }),
-        e2ee: {
-          enabled: true,
-          daemonPublicKeyB64: connection.daemonPublicKeyB64,
-          ...(connection.minimumSecurityMode
-            ? { minimumMode: connection.minimumSecurityMode }
-            : {}),
-        },
-      });
+      // Fork: saved relay connections are never dialed; remote device control is removed.
+      throw new Error(RELAY_REMOVED_MESSAGE);
     },
     connectToDaemon: async ({ host, connection, timeoutMs }) => {
       if (connection.type === "routed") {
@@ -1854,26 +1836,6 @@ function readConfiguredLocalDaemonOverride(): string | null {
   return value && value.length > 0 ? value : null;
 }
 
-function isSameLinkedConnection(left: ConnectionOffer, right: ConnectionOffer): boolean {
-  return (
-    left.serverId === right.serverId &&
-    equal(relayConnectionFromOffer(left), relayConnectionFromOffer(right))
-  );
-}
-
-function parseOfferConnectionUrl(input: string): { offer: ConnectionOffer; password?: string } {
-  if (input.trim().startsWith("relay://") || input.includes("#connect=")) {
-    return parseRelayConnectionUri(input);
-  }
-  const marker = "#offer=";
-  const idx = input.indexOf(marker);
-  if (idx === -1) throw new Error("Missing #offer= fragment");
-  const encoded = input.slice(idx + marker.length).trim();
-  if (!encoded) throw new Error("Offer payload is empty");
-  const payload = decodeOfferFragmentPayload(encoded);
-  return { offer: ConnectionOfferSchema.parse(payload) };
-}
-
 export function hasConfiguredLocalDaemonOverride(): boolean {
   return readConfiguredLocalDaemonOverride() !== null;
 }
@@ -2366,40 +2328,20 @@ export class HostRuntimeStore {
    * confirms a link, submitting the same link again in this flow (the
    * password retry) does not ask again. A new flow asks again.
    */
+  // Fork: pairing links connect through the relay, which is removed with remote device control.
   beginLinkPairing(): LinkPairing {
-    let approvedOffer: ConnectionOffer | null = null;
     return {
-      submit: async (link, password) => {
-        const { offer, password: linkPassword } = parseOfferConnectionUrl(link);
-        if (!approvedOffer || !isSameLinkedConnection(approvedOffer, offer)) {
-          if (!(await this.confirmLink(offer))) return { status: "cancelled" };
-          approvedOffer = offer;
-        }
-        const result = await this.probeAndUpsertOffer(offer, password ?? linkPassword);
-        return { status: "connected", ...result };
+      submit: async () => {
+        throw new Error(RELAY_REMOVED_MESSAGE);
       },
     };
   }
 
   async importConnectionLink(
-    url: string,
-    target: PairingNavigationTarget,
+    _url: string,
+    _target: PairingNavigationTarget,
   ): Promise<ConnectionLinkImport> {
-    if (target === "openProject") {
-      const { offer, password } = parseOfferConnectionUrl(url);
-      if (!(await this.confirmLink(offer))) return { status: "cancelled" };
-      const profile = await this.upsertConnectionFromOffer(offer, undefined, password);
-      return { status: "connected", serverId: profile.serverId };
-    }
-    const pairing = this.beginLinkPairing();
-    try {
-      const result = await pairing.submit(url);
-      if (result.status === "cancelled") return result;
-      return { status: "connected", serverId: result.serverId };
-    } catch (error) {
-      if (!getConnectionAuthFailureReason(error)) throw error;
-      return { status: "password_required", link: url, pairing };
-    }
+    throw new Error(RELAY_REMOVED_MESSAGE);
   }
 
   private async upsertConnectionFromOffer(

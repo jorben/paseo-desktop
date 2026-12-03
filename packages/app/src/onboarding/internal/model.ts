@@ -1,4 +1,5 @@
-export type OnboardingStepId = "appearance" | "providers" | "projects" | "orchestration" | "phone";
+// Fork: the phone pairing step is removed with remote device control.
+export type OnboardingStepId = "appearance" | "providers" | "projects" | "orchestration";
 
 const STEPS_WITHOUT_PHONE: readonly OnboardingStepId[] = [
   "appearance",
@@ -6,7 +7,6 @@ const STEPS_WITHOUT_PHONE: readonly OnboardingStepId[] = [
   "projects",
   "orchestration",
 ];
-const STEPS_WITH_PHONE: readonly OnboardingStepId[] = [...STEPS_WITHOUT_PHONE, "phone"];
 
 export interface OnboardingCompletionStorage {
   isCompleted(): Promise<boolean>;
@@ -77,12 +77,12 @@ export function createOnboardingModel(input: {
   let pendingHost: PendingHost | null = null;
   let visits = 0;
 
-  function openState(serverId: string, options: OnboardingStepOptions): OnboardingState {
+  function openState(serverId: string, _options: OnboardingStepOptions): OnboardingState {
     visits += 1;
     return {
       status: "open",
       serverId,
-      steps: options.includePhoneStep ? STEPS_WITH_PHONE : STEPS_WITHOUT_PHONE,
+      steps: STEPS_WITHOUT_PHONE,
       stepIndex: 0,
       visit: visits,
     };

@@ -251,20 +251,11 @@ describe("resolving the connection", () => {
     expect(() => resolveConnection(uri(""), LABELS)).toThrow("Connection URI is required");
   });
 
-  it("pairs through an offer link", () => {
-    expect(resolveConnection(uri(OFFER_LINK), LABELS)).toEqual({ kind: "relay", link: OFFER_LINK });
-  });
-
-  it("pairs through a relay link with the prompt password", () => {
-    expect(resolveConnection(uri(`  ${RELAY_LINK} `), LABELS)).toEqual({
-      kind: "relay",
-      link: RELAY_LINK,
-    });
+  // Fork: remote device control is removed, so pairing links are refused.
+  it("refuses offer and relay pairing links", () => {
+    expect(() => resolveConnection(uri(OFFER_LINK), LABELS)).toThrow(/not available/);
+    expect(() => resolveConnection(uri(`  ${RELAY_LINK} `), LABELS)).toThrow(/not available/);
     const prompted = editPromptPassword(promptForPassword(uri(RELAY_LINK)), "pw");
-    expect(resolveConnection(prompted, LABELS)).toEqual({
-      kind: "relay",
-      link: RELAY_LINK,
-      password: "pw",
-    });
+    expect(() => resolveConnection(prompted, LABELS)).toThrow(/not available/);
   });
 });

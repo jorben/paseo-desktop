@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 
-export type AddHostMethod = "direct" | "ssh" | "link" | "scan";
+// Fork: pairing-link and QR-scan methods are removed with remote device control.
+export type AddHostMethod = "direct" | "ssh";
 export interface AddHostOptions {
   method?: AddHostMethod;
   onAdded?: (serverId: string) => void;

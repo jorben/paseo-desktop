@@ -8,7 +8,6 @@ import {
   type HostTarget,
   type HostTransportSpec,
 } from "@getpaseo/protocol/host-target";
-import type { SecurityMode } from "@getpaseo/relay/e2ee";
 import { createWebSocketTransportFactory } from "../daemon-client-websocket-transport.js";
 import type {
   DaemonTransport,
@@ -153,10 +152,6 @@ export function createHostTransportFactory(
   if (typeof connection !== "string")
     return createRoutedTransportFactory(connection, budget, options);
   const target = parseHostTarget(connection);
-  // Rises to "protected" once the daemon negotiates it, so a later attempt
-  // cannot be downgraded to legacy endpoint security.
-  let securityFloor: SecurityMode | undefined =
-    target.kind === "socket" ? target.offer?.minimumSecurityMode : undefined;
   return (attemptOptions) =>
     deferredTransport(async (scope) => {
       let sshTunnel: SshTunnel | null = null;
@@ -225,20 +220,10 @@ export function createHostTransportFactory(
         return socket as unknown as WebSocketLike;
       });
       if (socketTarget.offer) {
-        // Load relay E2EE crypto lazily so local TCP/Unix/SSH clients never import @getpaseo/relay.
-        const { createRelayE2eeTransportFactory } =
-          await import("../daemon-client-relay-e2ee-transport.js");
-        if (scope.closed) return null;
-        factory = createRelayE2eeTransportFactory({
-          baseFactory: factory,
-          daemonPublicKeyB64: socketTarget.offer.daemonPublicKeyB64,
-          ...(securityFloor ? { minimumMode: securityFloor } : {}),
-          onSecurityMode: (mode) => {
-            if (mode === "protected") securityFloor = "protected";
-          },
-          logger: { warn() {} },
-          assertOutboundCapacity: (bytes) => assertOutboundCapacity(bytes),
-        });
+        // Fork: remote device control is removed, so relay pairing offers are refused.
+        throw new Error(
+          "Relay connections are not available in this build: remote device control is removed.",
+        );
       }
       return {
         transport: factory({ ...attemptOptions, url: socketTarget.url }),

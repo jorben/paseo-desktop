@@ -533,14 +533,13 @@ export const HOST_SECTION_SLUGS = [
   "usage",
   "terminals",
   "plugins",
-  "devices",
+  // Fork: the Devices section is removed with remote device control.
   "daemon",
 ] as const;
 
 export type HostSectionSlug = (typeof HOST_SECTION_SLUGS)[number];
 
 const LEGACY_HOST_SECTION_SLUGS: Record<string, HostSectionSlug> = {
-  "pair-device": "devices",
   agents: "tools",
   orchestration: "tools",
   metadata: "workspaces",

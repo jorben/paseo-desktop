@@ -116,24 +116,37 @@ describe("test-daemon-connection connectToDaemon", () => {
     },
   );
 
-  it.each([
-    { id: "direct:lan:6767", type: "directTcp" as const, endpoint: "lan:6767" },
-    {
-      id: "relay:test",
-      type: "relay" as const,
-      relayEndpoint: "relay.paseo.sh:443",
-      daemonPublicKeyB64: "pubkey",
-    },
-  ])("adoptable $type probe clients use the app WebSocket factory", async (connection) => {
+  // Fork: relay connections are refused before any socket opens.
+  it("refuses to probe a relay connection", async () => {
     const { connectToDaemon } = await import("./test-daemon-connection");
-    const { createAppWebSocketFactory } = await import("@/runtime/websocket-factory");
-    const result = await connectToDaemon(connection, { serverId: "srv_probe_test" }, probe.deps);
-    try {
-      expect(result.client.config.webSocketFactory).toBe(createAppWebSocketFactory());
-    } finally {
-      await result.client.close();
-    }
+    await expect(
+      (async () =>
+        connectToDaemon(
+          {
+            id: "relay:test",
+            type: "relay",
+            relayEndpoint: "relay.paseo.sh:443",
+            daemonPublicKeyB64: "pubkey",
+          },
+          { serverId: "srv_probe_test" },
+          probe.deps,
+        ))(),
+    ).rejects.toThrow(/not available/);
   });
+
+  it.each([{ id: "direct:lan:6767", type: "directTcp" as const, endpoint: "lan:6767" }])(
+    "adoptable $type probe clients use the app WebSocket factory",
+    async (connection) => {
+      const { connectToDaemon } = await import("./test-daemon-connection");
+      const { createAppWebSocketFactory } = await import("@/runtime/websocket-factory");
+      const result = await connectToDaemon(connection, { serverId: "srv_probe_test" }, probe.deps);
+      try {
+        expect(result.client.config.webSocketFactory).toBe(createAppWebSocketFactory());
+      } finally {
+        await result.client.close();
+      }
+    },
+  );
 
   it("reuses the app clientId for direct connections", async () => {
     const { connectToDaemon } = await import("./test-daemon-connection");
@@ -281,38 +294,6 @@ describe("test-daemon-connection connectToDaemon", () => {
     await result.client.close();
 
     expect(probe.createdConfigs()[0]?.trace).toBe(trace);
-  });
-
-  it("uses relay TLS from the stored connection", async () => {
-    const { connectToDaemon } = await import("./test-daemon-connection");
-    const tlsResult = await connectToDaemon(
-      {
-        id: "relay:wss:[::1]:443",
-        type: "relay",
-        relayEndpoint: "[::1]:443",
-        useTls: true,
-        daemonPublicKeyB64: "pubkey",
-      },
-      { serverId: "srv_probe_test" },
-      probe.deps,
-    );
-    await tlsResult.client.close();
-
-    const plainResult = await connectToDaemon(
-      {
-        id: "relay:relay.paseo.sh:443",
-        type: "relay",
-        relayEndpoint: "relay.paseo.sh:443",
-        useTls: false,
-        daemonPublicKeyB64: "pubkey",
-      },
-      { serverId: "srv_probe_test" },
-      probe.deps,
-    );
-    await plainResult.client.close();
-
-    expect(probe.createdConfigs()[0]?.url).toMatch(/^wss:\/\/\[::1\]\/ws\?/);
-    expect(probe.createdConfigs()[1]?.url).toMatch(/^ws:\/\/relay\.paseo\.sh:443\/ws\?/);
   });
 
   it("surfaces auth rejection as an incorrect password", async () => {

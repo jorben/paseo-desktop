@@ -5,7 +5,6 @@ import { exportPublicKey, generateKeyPair } from "@getpaseo/relay/e2ee";
 import { DaemonClient } from "./daemon-client.js";
 import { defaultWebSocketFactory } from "./daemon-client-websocket-transport.js";
 import {
-  createEncryptedTransport,
   createWebSocketTransportFactory,
   decodeMessageData,
   describeTransportClose,
@@ -15,38 +14,6 @@ import {
 } from "./daemon-client-transport.js";
 
 describe("daemon-client transport helpers", () => {
-  test("createEncryptedTransport closes handshake failures with browser-safe code", async () => {
-    // An unusable daemon key fails the handshake before any frame is sent.
-    const connection: { open: (() => void) | null } = { open: null };
-    const close = vi.fn();
-
-    createEncryptedTransport(
-      {
-        send: vi.fn(),
-        close,
-        onOpen: (handler) => {
-          connection.open = handler;
-          return () => {
-            if (connection.open === handler) {
-              connection.open = null;
-            }
-          };
-        },
-        onClose: () => () => {},
-        onError: () => () => {},
-        onMessage: () => () => {},
-      },
-      { daemonPublicKeyB64: "not-a-key", logger: { warn: vi.fn() } },
-    );
-
-    expect(connection.open).not.toBeNull();
-    connection.open?.();
-
-    await vi.waitFor(() => {
-      expect(close).toHaveBeenCalledWith(4001, "E2EE handshake failed");
-    });
-  });
-
   test("createWebSocketTransportFactory forwards sends when socket is open", () => {
     const addEventListener = vi.fn();
     const removeEventListener = vi.fn();
@@ -180,21 +147,6 @@ describe("daemon-client transport helpers", () => {
   });
 });
 
-test("native drain capability survives WebSocket and encryption wrappers", async () => {
-  const { nativeWebSocketFactory } = await import("./daemon-client-websocket-transport.js");
-  expect(nativeWebSocketFactory.supportsDrain).toBe(false);
-  const factory = Object.assign(() => ({ readyState: 1, send() {}, close() {} }), {
-    supportsDrain: false,
-  });
-  const base = createWebSocketTransportFactory(factory)({ url: "ws://test" });
-  expect(base.supportsDrain).toBe(false);
-  const encrypted = createEncryptedTransport(base, {
-    daemonPublicKeyB64: "unused-key",
-    logger: { warn() {} },
-  });
-  expect(encrypted.supportsDrain).toBe(false);
-});
-
 interface ObservedSocket {
   closeFrame: { code: number; reason: string } | null;
 }
@@ -228,10 +180,7 @@ async function silentDaemon() {
 // Node's global WebSocket applies the WHATWG close rules Chromium and Electron apply:
 // close() accepts only 1000 or 3000-4999 and a reason of at most 123 UTF-8 bytes.
 describe("abandoned connections close their WebSocket", () => {
-  test.each([
-    { name: "direct", e2ee: false },
-    { name: "relay E2EE", e2ee: true },
-  ])(
+  test.each([{ name: "direct", e2ee: false }])(
     "$name: a timed-out attempt sends a close frame before the client reconnects",
     async ({ e2ee }) => {
       const daemon = await silentDaemon();

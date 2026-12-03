@@ -679,14 +679,22 @@ export class DaemonConfigStore {
     });
   }
 
-  private async applySupportedPatch(
-    parsedPatch: SupportedMutableConfigPatch,
-  ): Promise<MutableDaemonConfig> {
+  private assertRelayPatchAllowed(parsedPatch: SupportedMutableConfigPatch): void {
+    // Fork: remote device control is removed, so the relay can never be turned on.
+    if (parsedPatch.relay?.enabled === true) {
+      throw new Error("Relay is not available in this build: remote device control is removed.");
+    }
     if (parsedPatch.relay?.enabled !== undefined && !this.relayEnabledMutable) {
       throw new Error(
         "Relay is controlled by a daemon launch override. Remove PASEO_RELAY_ENABLED or the relay CLI flag before changing it here.",
       );
     }
+  }
+
+  private async applySupportedPatch(
+    parsedPatch: SupportedMutableConfigPatch,
+  ): Promise<MutableDaemonConfig> {
+    this.assertRelayPatchAllowed(parsedPatch);
     const { removeProviders = [], ...submittedPatch } = parsedPatch;
     const patch = this.foldPatchProfiles(submittedPatch);
     const { features: speechPatch, ...configPatch } = patch;
@@ -766,37 +774,6 @@ export class DaemonConfigStore {
 
   public attachListeners(listeners: ReturnType<typeof createDaemonListeners>) {
     this.listeners = listeners;
-  }
-
-  public setTailscaleEnabled(
-    enabled: boolean,
-    localEndpoint: string | undefined,
-    confirmed: boolean,
-  ) {
-    return this.enqueue(async () => {
-      const listeners = this.listeners;
-      if (!listeners) throw new Error("Tailscale is unavailable");
-      const persisted = await loadPersistedConfigAsync(this.paseoHome, this.logger);
-      const change = listeners.prepareTailscaleChange(
-        persisted.daemon?.listen,
-        enabled,
-        localEndpoint,
-        confirmed,
-      );
-      if (change.confirmationRequired) {
-        return { confirmationRequired: true, ...listeners.status(localEndpoint) };
-      }
-      await savePersistedConfigAsync(
-        this.paseoHome,
-        {
-          ...persisted,
-          daemon: { ...persisted.daemon, listen: change.listen },
-        },
-        this.logger,
-      );
-      await change.apply();
-      return { confirmationRequired: false, ...listeners.status(localEndpoint) };
-    });
   }
 
   public reload(): Promise<DaemonConfigReloadResult> {

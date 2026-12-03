@@ -10,11 +10,7 @@ import { createAppWebSocketFactory } from "@/runtime/websocket-factory";
 import { createHostLogger } from "@/runtime/host-logger";
 import { getOrCreateClientId } from "./client-id";
 import { resolveAppVersion } from "./app-version";
-import {
-  buildDaemonWebSocketUrl,
-  buildRelayWebSocketUrl,
-  shouldUseTlsForDefaultHostedRelay,
-} from "./daemon-endpoints";
+import { buildDaemonWebSocketUrl } from "./daemon-endpoints";
 import {
   buildDesktopDaemonTransportUrl,
   createDesktopDaemonTransportFactory,
@@ -198,23 +194,10 @@ export async function buildClientConfig(
     };
   }
 
-  if (!serverId) {
-    throw new Error("serverId is required to probe a relay connection");
-  }
-
-  return {
-    ...base,
-    url: buildRelayWebSocketUrl({
-      endpoint: connection.relayEndpoint,
-      useTls: connection.useTls ?? shouldUseTlsForDefaultHostedRelay(connection.relayEndpoint),
-      serverId,
-    }),
-    e2ee: {
-      enabled: true,
-      daemonPublicKeyB64: connection.daemonPublicKeyB64,
-      ...(connection.minimumSecurityMode ? { minimumMode: connection.minimumSecurityMode } : {}),
-    },
-  };
+  // Fork: relay connections are never probed; remote device control is removed.
+  throw new Error(
+    "Relay connections are not available in this build: remote device control is removed.",
+  );
 }
 
 export function connectAndProbe(

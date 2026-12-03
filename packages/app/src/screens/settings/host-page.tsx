@@ -35,7 +35,6 @@ import {
   TerminalProfileEditModal,
 } from "@/screens/settings/terminal-profile-edit-modal";
 import { LocalDaemonSection } from "@/desktop/components/desktop-updates-section";
-import { ConnectedDevicesView } from "@/devices";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
 import { useHostFeature } from "@/runtime/host-features";
@@ -228,16 +227,6 @@ export function HostConnectionError({ serverId }: { serverId: string }) {
       />
     </View>
   );
-}
-
-export function HostDevicesPage({ serverId }: { serverId: string }) {
-  const host = useHostProfile(serverId);
-
-  if (!host) {
-    return <HostNotFound />;
-  }
-
-  return <ConnectedDevicesView serverId={serverId} />;
 }
 
 export function HostToolsPage({ serverId }: { serverId: string }) {

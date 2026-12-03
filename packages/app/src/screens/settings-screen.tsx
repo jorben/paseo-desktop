@@ -27,7 +27,6 @@ import {
   FolderOpen,
   FolderGit2,
   SquareTerminal,
-  Smartphone,
   Sparkles,
   Mic,
   Blocks,
@@ -97,9 +96,7 @@ import {
   type AppLanguage,
   type SupportedLocale,
 } from "@/i18n/locales";
-import { PairDeviceHeaderAction } from "@/devices";
 import {
-  HostDevicesPage,
   HostToolsPage,
   HostAgentProfilesPage,
   HostDaemonPage,
@@ -222,7 +219,6 @@ const HOST_SECTION_ITEMS: HostSectionItem[] = [
   { id: "usage", labelKey: "settings.hostSections.usage", icon: Gauge },
   { id: "terminals", labelKey: "settings.hostSections.terminals", icon: SquareTerminal },
   { id: "plugins", labelKey: "settings.hostSections.plugins", icon: Blocks },
-  { id: "devices", labelKey: "devices.title", icon: Smartphone },
   { id: "daemon", labelKey: "settings.hostSections.daemon", icon: Server },
 ];
 
@@ -247,8 +243,6 @@ function renderHostSettingsContent(view: Extract<SettingsView, { kind: "host" }>
       return <HostTerminalsPage serverId={view.serverId} />;
     case "plugins":
       return <PluginGalleryPage serverId={view.serverId} />;
-    case "devices":
-      return <HostDevicesPage serverId={view.serverId} />;
     case "daemon":
       return <HostDaemonPage serverId={view.serverId} />;
   }
@@ -1616,12 +1610,10 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
 
   const pluginGalleryServerId =
     view.kind === "host" && view.section === "plugins" ? view.serverId : null;
-  const devicesServerId = view.kind === "host" && view.section === "devices" ? view.serverId : null;
   const detailActions = useMemo(() => {
     if (pluginGalleryServerId) return <PluginGalleryMenu serverId={pluginGalleryServerId} />;
-    if (devicesServerId) return <PairDeviceHeaderAction serverId={devicesServerId} />;
     return undefined;
-  }, [devicesServerId, pluginGalleryServerId]);
+  }, [pluginGalleryServerId]);
   // The gallery and a plugin's page share one width, so opening a plugin keeps the page edges put.
   const detailWidth = pluginGalleryServerId || pluginPage ? "wide" : "default";
 
