@@ -25,7 +25,8 @@ import {
   type ChangelogSection,
 } from "./parse-changelog";
 
-const WEBSITE_CHANGELOG_URL = "https://paseo.sh/changelog";
+// Fork: this fork's releases, not the upstream changelog page.
+const WEBSITE_CHANGELOG_URL = "https://github.com/jorben/paseo-desktop/releases";
 
 const ThemedGift = withUnistyles(Gift);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);

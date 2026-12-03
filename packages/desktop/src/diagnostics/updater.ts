@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { app } from "electron";
 import { tailFile } from "./tail-file.js";
 
-const SHIPIT_DIRECTORY_NAME = "sh.paseo.desktop.ShipIt";
+// Squirrel.Mac names this directory after the bundle identifier (`appId` in electron-builder.yml).
+const SHIPIT_DIRECTORY_NAME = "io.github.jorben.paseo.ShipIt";
 const SHIPIT_LOG_TAIL_LINES = 100;
 
 export interface DesktopUpdaterDiagnosticFile {

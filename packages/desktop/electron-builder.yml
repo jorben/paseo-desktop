@@ -1,5 +1,6 @@
 npmRebuild: false
-appId: sh.paseo.desktop
+# Fork: its own identity, so macOS, Windows and the updater never treat it as upstream Paseo.
+appId: io.github.jorben.paseo
 productName: Paseo
 executableName: Paseo
 protocols:

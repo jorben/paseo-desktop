@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { parseChangelog, type ChangelogRelease } from "./parse-changelog";
 
-const CHANGELOG_URL = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
+// Fork: release notes come from this fork, whose versions and contents differ from upstream.
+const CHANGELOG_URL = "https://raw.githubusercontent.com/jorben/paseo-desktop/main/CHANGELOG.md";
 
 export type ChangelogState =
   | { status: "loading" }
