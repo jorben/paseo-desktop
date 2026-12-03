@@ -166,7 +166,6 @@ packages/server/src/
 │       ├── agent-manager.ts  # Agent lifecycle state machine
 │       └── agent-storage.ts  # File-backed JSON persistence
 ├── providers/                 # Claude, Codex, Copilot, OpenCode, Pi adapters
-├── relay-transport.ts        # Outbound relay connection
 ```
 
 Agent state persists to `$PASEO_HOME/agents/{cwd-with-dashes}/{agent-id}.json`  

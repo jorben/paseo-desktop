@@ -4,6 +4,23 @@ Paseo is a mobile app for monitoring and controlling your local AI coding agents
 
 **Supported agents:** Claude Code, Codex, GitHub Copilot, OpenCode, Pi, Antigravity, and Muse Code.
 
+## Fork scope
+
+This repository is a fork of upstream Paseo with the remote device control capability removed to meet internal enterprise compliance requirements. It syncs upstream changes on a regular basis, but remote control must never come back. When you sync upstream, review incoming changes for anything that restores or reintroduces remote control and strip it.
+
+Removed:
+
+- **Relay:** the daemon never connects to a relay. The app, CLI, and client SDK refuse relay URLs, relay E2EE, and pairing links. Turning `daemon.relay.enabled` on is rejected.
+- **Devices:** the host settings Devices section, Pair device entry points, QR scan, pairing links, the onboarding phone step, and `paseo daemon pair`.
+- **Tailscale and public tunnels:** the Tailscale listener toggle and the `tailscale-funnel` and `cloudflared-tunnel` built-in plugins.
+- **Paseo Hub:** the daemon never enrolls with or connects to a Hub, and the `paseo hub` commands are gone.
+
+Kept: direct TCP connections (including LAN), connected hosts, SSH hosts, the `packages/relay` library, and the protocol schemas, which stay backward compatible. Code that keeps a removed path closed carries a `Fork:` comment. [.agents/skills/sync-upstream/guard.txt](.agents/skills/sync-upstream/guard.txt) is the exact list a sync checks.
+
+Record every change and every upstream sync in [Revision.md](Revision.md): the date and a short description of what changed.
+
+Sync upstream with the `sync-upstream` skill (`.agents/skills/sync-upstream/SKILL.md`). Syncs only take the latest upstream release. The skill keeps the removal in place and writes the Revision.md entry.
+
 ## Repository map
 
 This is an npm workspace monorepo:

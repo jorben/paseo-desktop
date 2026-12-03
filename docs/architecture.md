@@ -40,7 +40,7 @@ Daemon-owned outbound connections and routed API scope ownership are described i
 - **App:** Cross-platform Expo client for iOS, Android, web, and the shared UI used by desktop.
 - **CLI:** Terminal interface for agent workflows that can also start and manage the daemon.
 - **Desktop app:** Electron wrapper around the web app that bundles and auto-manages its own daemon.
-- **Relay:** Optional encrypted bridge for remote access without opening ports directly.
+- **Relay:** Optional encrypted bridge for remote access without opening ports directly. Removed from this fork: the daemon and app never connect to a relay. See **Fork scope** in [AGENTS.md](../AGENTS.md).
 
 ## Packages
 
@@ -52,7 +52,6 @@ The heart of Paseo. A Node.js process that:
 - Manages agent lifecycle (create, run, stop, resume, archive)
 - Streams agent output in real time via a timeline model
 - Provides agent-to-agent tools through a transport-neutral tool catalog, with MCP as one adapter
-- Optionally connects outbound to a relay for remote access
 - Optionally serves the browser web client from the same HTTP server (self-hosting guide: [public-docs/web-ui.md](../public-docs/web-ui.md))
 
 All paths are under `packages/server/src/`.
@@ -184,7 +183,7 @@ Communicates with the daemon via the same WebSocket protocol as the app.
 
 ### `packages/relay` — Relay transport and E2E encryption
 
-Enables remote access when the daemon is behind a firewall.
+Enables remote access when the daemon is behind a firewall. This fork keeps the package as an unused library: no daemon or client code opens a relay connection. See **Fork scope** in [AGENTS.md](../AGENTS.md).
 
 - Updated peers negotiate a Noise `NK` session with per-record counters; by default the daemon refuses legacy NaCl `box` handshakes unless `daemon.relay.requireProtectedSecurity` is explicitly set to `false`. [docs/relay-endpoint-security.md](relay-endpoint-security.md) owns the mapping, negotiation, and the flag
 - The relay is zero-knowledge — it routes encrypted bytes and cannot read content
@@ -516,4 +515,4 @@ Agent and terminal environments are unchanged. System proxy settings and SOCKS-o
 
 1. **Local daemon** (default): `paseo daemon start` on `127.0.0.1:6767`
 2. **Managed desktop**: Electron uses the server package’s local-instance lifecycle capability for sanitized launch, published readiness, and captured-PID stop. Only Desktop's own launch writes `desktopManaged: true` to `paseo.pid`. The CLI launch path removes the flag. While Desktop manages the built-in daemon, an app update or a version mismatch replaces any `desktopManaged` daemon, including one that an earlier Desktop session left running. Bundled CLIs before v0.9.0 exported the flag, so a daemon that one of them started also carries it and is replaced. Quit, Settings, and host removal stop only a daemon that the current session launched, matched by `{pid, startedAt}`. A daemon that the user started through the CLI is attach-only. Explicit attached Stop requires a confirmation naming the captured home/PID. Ordinary Restart uses the worker RPC on every app platform.
-3. **Remote + relay**: Daemon behind firewall, relay bridges with E2E encryption
+3. **Remote + relay**: Daemon behind firewall, relay bridges with E2E encryption. Removed from this fork.

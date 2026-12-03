@@ -1,5 +1,7 @@
 # Paseo Hub relationship
 
+This fork removes the Hub connection: the daemon never enrolls with or connects to a Hub, and the CLI has no `paseo hub` commands. The rest of this doc describes upstream. See **Fork scope** in [AGENTS.md](../AGENTS.md).
+
 Paseo Hub is an explicit opt-in connection from one Paseo daemon to one Hub. Running a daemon does
 not register it with a Hub. The relationship begins only when a user runs
 `paseo hub connect [url]` from the daemon machine with an explicit API key or matching stored CLI login.
