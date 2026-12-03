@@ -14,7 +14,7 @@ Removed:
 - **Devices:** the host settings Devices section, Pair device entry points, QR scan, pairing links, the onboarding phone step, and `paseo daemon pair`.
 - **Tailscale and public tunnels:** the Tailscale listener toggle and the `tailscale-funnel` and `cloudflared-tunnel` built-in plugins.
 - **Paseo Hub:** the daemon never enrolls with or connects to a Hub, and the `paseo hub` commands are gone.
-- **Upstream updates:** the desktop app updates only from this fork's GitHub releases, and daemon self-update (`npm install -g @getpaseo/cli@latest`) is disabled. Either path would install an upstream build with remote control.
+- **Upstream updates:** the desktop app has its own app ID (`io.github.jorben.paseo`) and checks, downloads and links only to this fork's GitHub releases and changelog. Daemon self-update (`npm install -g @getpaseo/cli@latest`) is disabled. Either path would otherwise install an upstream build with remote control.
 - **Workflows:** the relay, web app, website, Android, Docker and Nix workflows are removed. CI, desktop packaging, desktop release and release-notes sync remain.
 
 Kept: direct TCP connections (including LAN), connected hosts, SSH hosts, the `packages/relay` library, and the protocol schemas, which stay backward compatible. Code that keeps a removed path closed carries a `Fork:` comment. [.agents/skills/sync-upstream/guard.txt](.agents/skills/sync-upstream/guard.txt) is the exact list a sync checks.

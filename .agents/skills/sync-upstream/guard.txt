@@ -92,3 +92,9 @@ absent:.github/workflows/nix.yml
 absent:.github/workflows/nix-update-hash.yml
 watch:.github/workflows
 watch:scripts/ci-workflow.test.mjs
+
+# --- Desktop identity and update channels ---
+grep:sh\.paseo\.desktop
+watch:packages/app/src/changelog/internal
+watch:packages/app/src/desktop/updates/rosetta-callout-source.tsx
+watch:packages/desktop/src/diagnostics/updater.ts

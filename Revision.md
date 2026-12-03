@@ -6,6 +6,9 @@ Upstream syncs only take the latest upstream release. Their entries carry an exa
 
 ## 2026-12-03
 
+- Desktop identity and update channels.
+  - `appId` (macOS bundle ID, Windows app ID) changed from `sh.paseo.desktop` to `io.github.jorben.paseo`. The updater diagnostics read the matching `io.github.jorben.paseo.ShipIt` directory.
+  - Update check and download already go through `electron-updater` to `jorben/paseo-desktop` releases. The Rosetta download fallback, the in-app changelog source and its "view all" link now point to this fork instead of paseo.sh and getpaseo/paseo.
 - Closed upstream update paths and trimmed workflows.
   - Desktop: `electron-builder` publishes to and updates from `jorben/paseo-desktop`. The app's DMG download link and the CLI install hints point to this fork.
   - Daemon: self-update is refused and `daemonSelfUpdate` is not advertised, because it installs the upstream npm package.
