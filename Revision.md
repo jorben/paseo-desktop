@@ -6,6 +6,13 @@ Upstream syncs only take the latest upstream release. Their entries carry an exa
 
 ## 2026-12-03
 
+- Fixed red CI after the removal commits. Tests still exercised removed paths:
+  - `scripts/daemon-launch-contract.test.mjs` read the deleted `connection-offer.e2e.test.ts`; it now checks the supervisor launch in `terminal-worker-lifecycle.e2e.test.ts`.
+  - Server e2e: dropped the Hub bootstrap test, the relay capability-retry test now asserts a relay host is never dialed, and the `daemon.update.request` test asserts the update is refused without restarting the daemon.
+  - CLI `03-daemon`: `daemon pair` is asserted gone and the live IPC status reports no relay.
+  - Desktop settings-memory e2e no longer visits the removed Devices section.
+  - App Playwright: the host page offers no self-update, Add host offers no pairing link, the changelog fixture and "view all" link point to this fork, and onboarding skips from the step before Orchestration (the last step has no Skip setup).
+  - Applied upstream getpaseo/paseo#11882 (b89eae1ef): `23-daemon-sigint-supervisor` crashes the provider during a turn after #11376, and plugin runtime changes run cli-tests.
 - Desktop identity and update channels.
   - `appId` (macOS bundle ID, Windows app ID) changed from `sh.paseo.desktop` to `io.github.jorben.paseo`. The updater diagnostics read the matching `io.github.jorben.paseo.ShipIt` directory.
   - Update check and download already go through `electron-updater` to `jorben/paseo-desktop` releases. The Rosetta download fallback, the in-app changelog source and its "view all" link now point to this fork instead of paseo.sh and getpaseo/paseo.

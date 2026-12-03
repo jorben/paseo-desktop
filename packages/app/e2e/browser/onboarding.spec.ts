@@ -109,6 +109,10 @@ test("a new user is walked through setup once", async ({ page }, testInfo) => {
     });
 
     await test.step("Skip setup closes it for good", async () => {
+      // Fork: Orchestration is the last step now that the phone step is removed, and the last
+      // step offers Finish instead of Skip setup, so skip from the step before it.
+      await setupModal(page).getByRole("button", { name: "Back", exact: true }).click();
+      await expectSetupStep(page, "Add your projects");
       await skipSetup(page);
       await page.reload();
       await expect(

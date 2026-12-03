@@ -32,7 +32,7 @@ test("every executable daemon entrypoint enters the supervisor", async () => {
   const [
     serverPackageSource,
     appIsolatedHostDaemon,
-    serverConnectionOfferE2e,
+    serverSupervisorE2e,
     desktopRuntimePaths,
     nixPackage,
     nixModule,
@@ -40,7 +40,7 @@ test("every executable daemon entrypoint enters the supervisor", async () => {
     readFile(join(repoRoot, "packages/server/package.json"), "utf8"),
     readFile(join(repoRoot, "packages/app/e2e/support/helpers/isolated-host-daemon.ts"), "utf8"),
     readFile(
-      join(repoRoot, "packages/server/src/server/daemon-e2e/connection-offer.e2e.test.ts"),
+      join(repoRoot, "packages/server/src/server/daemon-e2e/terminal-worker-lifecycle.e2e.test.ts"),
       "utf8",
     ),
     readFile(join(repoRoot, "packages/desktop/src/daemon/runtime-paths.ts"), "utf8"),
@@ -66,8 +66,8 @@ test("every executable daemon entrypoint enters the supervisor", async () => {
   );
   assertNoSpawnedWorkerEntrypoint("app e2e isolated host daemon", appIsolatedHostDaemon);
 
-  assert.match(serverConnectionOfferE2e, /scripts\/supervisor-entrypoint\.ts/);
-  assertNoSpawnedWorkerEntrypoint("server daemon e2e process launch", serverConnectionOfferE2e);
+  assert.match(serverSupervisorE2e, /scripts\/supervisor-entrypoint\.ts/);
+  assertNoSpawnedWorkerEntrypoint("server daemon e2e process launch", serverSupervisorE2e);
 
   assert.match(desktopRuntimePaths, /"dist", "scripts", "supervisor-entrypoint\.js"/);
   assert.match(desktopRuntimePaths, /"scripts", "supervisor-entrypoint\.ts"/);

@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-const CHANGELOG_SOURCE_URL = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
+// Fork: the app reads this fork's changelog (see src/changelog/internal/changelog-source.ts).
+const CHANGELOG_SOURCE_URL =
+  "https://raw.githubusercontent.com/jorben/paseo-desktop/main/CHANGELOG.md";
 
 /**
  * Serves a changelog to the app instead of the repository's.

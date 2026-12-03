@@ -893,73 +893,16 @@ test("disabling or removing a host cancels its pending capability retry", async 
   expect(destination.connections()).toBe(connections);
 });
 
-import {
-  createDaemonChannel,
-  exportPublicKey,
-  generateKeyPair,
-  openDaemonSecureChannel,
-  type Transport,
-} from "@getpaseo/relay/e2ee";
-test("a capability retry over a relay keeps the protected endpoint security it negotiated", async () => {
+import { exportPublicKey, generateKeyPair } from "@getpaseo/relay/e2ee";
+// Fork: remote device control is removed. The client SDK refuses relay connections before a
+// socket opens, so a saved relay host stays offline and the relay never sees a connection.
+test("a relay host is never dialed", async () => {
   const keys = generateKeyPair();
-  const legacyReceived: unknown[] = [];
   let connections = 0;
-  let retryClosed = false;
   const http = createServer();
   const ws = new WebSocketServer({ server: http });
-  ws.on("connection", (socket) => {
+  ws.on("connection", () => {
     connections++;
-    const wire: Transport = {
-      send: (data) => socket.send(data),
-      close: (code, reason) => socket.close(code, reason),
-      onmessage: null,
-      onclose: null,
-      onerror: null,
-    };
-    socket.on("message", (data, isBinary) => {
-      const bytes = Buffer.from(data as Buffer);
-      wire.onmessage?.({
-        data: isBinary
-          ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-          : bytes.toString(),
-        isBinary,
-      });
-    });
-    socket.on("close", (code, reason) => wire.onclose?.(code, reason.toString()));
-    if (connections > 1) {
-      socket.on("close", () => {
-        retryClosed = true;
-      });
-      void createDaemonChannel(wire, keys, {
-        onmessage: (data) => legacyReceived.push(data),
-      }).catch(() => {});
-      return;
-    }
-    const channel = openDaemonSecureChannel(wire, {
-      daemonKeyPair: keys,
-      events: {
-        onmessage: (data) => {
-          if (typeof data !== "string" || JSON.parse(data).type !== "hello") return;
-          void channel.then((secure) =>
-            secure.send(
-              JSON.stringify({
-                type: "session",
-                message: {
-                  type: "status",
-                  payload: {
-                    status: "server_info",
-                    serverId: "srv_relayed",
-                    hostname: "relayed",
-                    version: "0.12.0",
-                  },
-                },
-              }),
-            ),
-          );
-        },
-      },
-    });
-    void channel.catch(() => {});
   });
   http.listen(0, "127.0.0.1");
   await once(http, "listening");
@@ -975,9 +918,10 @@ test("a capability retry over a relay keeps the protected endpoint security it n
   await paseo.hosts.add({
     connection: `relay://127.0.0.1:${address.port}/srv_relayed?key=${encodeURIComponent(exportPublicKey(keys.publicKey))}`,
   });
-  await capabilityRetry(paseo);
-  await expect.poll(() => retryClosed, { timeout: 15000 }).toBe(true);
-  expect(legacyReceived).toEqual([]);
+  await expect
+    .poll(async () => (await paseo.hosts.list()).hosts[0], { timeout: 5000 })
+    .toMatchObject({ status: "offline" });
+  expect(connections).toBe(0);
 });
 
 test("an unreachable saved target becomes online after its daemon starts without being added again", async () => {

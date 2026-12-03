@@ -23,7 +23,6 @@ const SETTINGS_DESTINATIONS = [
   "Usage",
   "Terminals",
   "Plugins",
-  "Devices",
   "Daemon",
 ];
 
