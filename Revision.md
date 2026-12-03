@@ -6,6 +6,7 @@ Upstream syncs only take the latest upstream release. Their entries carry an exa
 
 ## 2026-12-04
 
+- Applied upstream getpaseo/paseo#11910 (8ebe37558): the Settings restart Playwright tests wait out the app's reconnect backoff (75 s instead of 30 s). `daemon-lifecycle.spec.ts` failed on this fork's CI the same way.
 - CI: `server-tests-macos` (file observation) runs on `macos-26-intel` instead of `macos-latest`. Three runs in a row were cancelled because no arm64 macOS runner acquired the job. The job is renamed `server-tests (macos-26-intel, file observation)` and `scripts/ci-workflow.test.mjs` checks the new runner.
 
 ## 2026-12-03
