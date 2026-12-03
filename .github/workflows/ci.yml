@@ -293,11 +293,6 @@ jobs:
         if: ${{ needs.changes.outputs.full != 'false' || needs.changes.outputs.server != 'false' }}
         run: npm run test --workspace=@getpaseo/builtin-plugins
 
-      - &server_hub_contract
-        name: Run Hub CLI/daemon contract
-        if: ${{ needs.changes.outputs.full == 'false' && needs.changes.outputs.server == 'false' && needs.changes.outputs.hub != 'false' }}
-        run: npm run test:hub-cli-contract --workspace=@getpaseo/server
-
   server-tests-windows:
     name: server-tests (windows-latest)
     needs: changes
@@ -318,7 +313,6 @@ jobs:
         env: *server_test_env
 
       - *server_plugin_tests
-      - *server_hub_contract
 
   # Keep the serial integration chain off the Windows unit critical path.
   server-integration-windows:

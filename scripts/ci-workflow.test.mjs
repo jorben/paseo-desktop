@@ -11,8 +11,7 @@ import { PUBLISH_WORKSPACES } from "./publish-release-packages.mjs";
 
 const repoRoot = new URL("../", import.meta.url);
 const ciWorkflowPath = new URL(".github/workflows/ci.yml", repoRoot);
-const dockerWorkflowPath = new URL(".github/workflows/docker.yml", repoRoot);
-const nixWorkflowPath = new URL(".github/workflows/nix.yml", repoRoot);
+// Fork: docker.yml and nix.yml are removed, so their checks are dropped below.
 const desktopPackagesWorkflowPath = new URL(".github/workflows/desktop-packages.yml", repoRoot);
 const filtersPath = new URL(".github/ci-paths.yml", repoRoot);
 const serverTsconfigPath = new URL("packages/server/tsconfig.server.json", repoRoot);
@@ -130,7 +129,7 @@ test("gated checks are statically named jobs with real job-level gating", () => 
 });
 
 test("pull-request checks run for every base branch, including stacked PRs", () => {
-  for (const workflowPath of [ciWorkflowPath, nixWorkflowPath, desktopPackagesWorkflowPath]) {
+  for (const workflowPath of [ciWorkflowPath, desktopPackagesWorkflowPath]) {
     const trigger = readFileSync(workflowPath, "utf8").split("jobs:", 1)[0];
     const pullRequest = trigger.match(/^  pull_request:\n((?:    .*\n)*)/m);
     assert.ok(pullRequest, `${workflowPath.pathname} runs on pull requests`);
@@ -144,14 +143,14 @@ test("superseded CI and packaging runs cancel everywhere except main", () => {
     /^concurrency:\n  group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/m,
     "CI groups runs by ref",
   );
-  for (const workflowPath of [ciWorkflowPath, dockerWorkflowPath, desktopPackagesWorkflowPath]) {
+  for (const workflowPath of [ciWorkflowPath, desktopPackagesWorkflowPath]) {
     const cancels = (ref) => cancelsInProgress(workflowPath, { ref });
     // A run cancelled mid-flight leaves CANCELLED checks, which paint the main commit red.
     assert.equal(cancels("refs/heads/main"), false, workflowPath.pathname);
     assert.equal(cancels("refs/pull/1/merge"), true, workflowPath.pathname);
     assert.equal(cancels("refs/heads/release/1.0"), true, workflowPath.pathname);
   }
-  for (const workflowPath of [ciWorkflowPath, dockerWorkflowPath, nixWorkflowPath]) {
+  for (const workflowPath of [ciWorkflowPath]) {
     const source = readFileSync(workflowPath, "utf8");
     assert.doesNotMatch(
       source,
@@ -215,7 +214,6 @@ test("focused contracts stay inside existing required checks", () => {
   assert.match(changes, /scripts\/daemon-launch-contract\.test\.mjs/);
   assert.doesNotMatch(changes, /Install dependencies|npm run build/);
 
-  assert.match(server, /test:hub-cli-contract/);
   assert.match(server, /npm run test --workspace=@getpaseo\/server/);
   assert.ok(!jobs.has("hub-cli-contract"));
 
@@ -392,60 +390,6 @@ test("browser and desktop tests have exclusive, directory-owned suites", () => {
     "packages/app/package.json",
     "packages/react-native-enriched-markdown/**",
   ]);
-});
-
-test("Docker packaging runs on main while Nix verifies packaging PRs on Linux", () => {
-  const docker = readFileSync(dockerWorkflowPath, "utf8");
-  const dockerTrigger = docker.split("jobs:", 1)[0];
-  assert.match(dockerTrigger, /push:\s*\n\s+branches: \[main\]/);
-  assert.doesNotMatch(dockerTrigger, /pull_request/);
-  assert.doesNotMatch(docker, /dorny\/paths-filter/);
-  assert.match(
-    docker,
-    /group: docker-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.publish == 'true' && format\('publish-\{0\}', inputs\.paseo_version \|\| github\.run_id\) \|\| github\.ref \}\}/,
-    "manual Docker release retries use their own concurrency group so main pushes never cancel them",
-  );
-  assert.equal(
-    cancelsInProgress(dockerWorkflowPath, { ref: "refs/tags/v1.0.0" }),
-    false,
-    "tag publishes finish",
-  );
-  const dispatch = (publish) =>
-    cancelsInProgress(dockerWorkflowPath, {
-      ref: "refs/heads/release/1.0",
-      event: "workflow_dispatch",
-      inputs: { publish },
-    });
-  assert.equal(dispatch("true"), false, "manual publishes finish");
-  assert.equal(dispatch("false"), true, "a newer manual check supersedes the running one");
-
-  const nix = readFileSync(nixWorkflowPath, "utf8");
-  const nixTrigger = nix.split("jobs:", 1)[0];
-  assert.match(nixTrigger, /push:\s*\n\s+branches: \[main\]/);
-  assert.match(nixTrigger, /^\s+workflow_dispatch:/m);
-  assert.match(nixTrigger, /pull_request:\s*\n\s+paths:/);
-  for (const expectedPath of [
-    "nix/**",
-    "packages/server/**",
-    "packages/cli/**",
-    "packages/desktop/**",
-    "scripts/trace-daemon.mjs",
-    "scripts/is-main-module.mjs",
-    ".github/workflows/nix.yml",
-  ]) {
-    assert.match(
-      nixTrigger,
-      new RegExp(`- "${expectedPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`),
-      `Nix PR paths include ${expectedPath}`,
-    );
-  }
-  assert.match(nixTrigger, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
-  assert.doesNotMatch(nix, /dorny\/paths-filter/);
-  assert.match(
-    jobBlocks(nix).get("build-desktop-darwin").join("\n"),
-    /^    if: \$\{\{ github\.event_name != 'pull_request' \}\}$/m,
-    "Nix PR checks run the Linux build and daemon smoke without allocating macOS runners",
-  );
 });
 
 test("CI and desktop packaging verify release branches isolated from main traffic", () => {
@@ -675,9 +619,7 @@ test("Windows units and integration run independently with complete routed cover
     assert.match(job, /env: \*server_test_env/);
   }
   assert.match(windows, /- \*server_plugin_tests/);
-  assert.match(windows, /- \*server_hub_contract/);
   assert.match(ubuntu, /run: npm run test --workspace=@getpaseo\/builtin-plugins/);
-  assert.match(ubuntu, /run: npm run test:hub-cli-contract --workspace=@getpaseo\/server/);
 
   const scripts = JSON.parse(
     readFileSync(new URL("packages/server/package.json", repoRoot), "utf8"),
@@ -696,7 +638,7 @@ test("Windows units and integration run independently with complete routed cover
   assert.doesNotMatch(invocations[0], / -t /);
   assert.equal(
     invocations[1],
-    'vitest run --fileParallelism --maxWorkers=3 src/server/agent/providers/omp/history.e2e.test.ts src/server/daemon-e2e/git-operations.e2e.test.ts src/server/session.create-agent-worktree-autoarchive.e2e.test.ts src/server/agent/providers/opencode-bridge.local.e2e.test.ts src/server/daemon-e2e/relay-transport.e2e.test.ts src/server/agent/agent-mcp.e2e.test.ts src/server/plugins/agent-tools.e2e.test.ts -t "agent MCP protocol negotiation|merges into|creates a worktree and auto-archives both|versioned runtime|oversized attachments|connected hosts|password-protected daemon refuses|replays selected OMP history|changes the launch wrap"',
+    'vitest run --fileParallelism --maxWorkers=3 src/server/agent/providers/omp/history.e2e.test.ts src/server/daemon-e2e/git-operations.e2e.test.ts src/server/session.create-agent-worktree-autoarchive.e2e.test.ts src/server/agent/providers/opencode-bridge.local.e2e.test.ts src/server/agent/agent-mcp.e2e.test.ts src/server/plugins/agent-tools.e2e.test.ts -t "agent MCP protocol negotiation|merges into|creates a worktree and auto-archives both|versioned runtime|oversized attachments|connected hosts|password-protected daemon refuses|replays selected OMP history|changes the launch wrap"',
   );
   const serverConfig = readFileSync(new URL("packages/server/vitest.config.ts", repoRoot), "utf8");
   assert.doesNotMatch(serverConfig, /maxWorkers:\s*1\b/);
@@ -715,15 +657,12 @@ test("Windows units and integration run independently with complete routed cover
   const unitStep = /      - name: Run server unit tests\n        if: \$\{\{ (.+) \}\}/.exec(
     windows,
   )[1];
-  const hubStep =
-    /      - &server_hub_contract\n        name: Run Hub CLI\/daemon contract\n        if: \$\{\{ (.+) \}\}/.exec(
-      ubuntu,
-    )[1];
+  // Fork: the Hub CLI/daemon contract step is removed with Paseo Hub.
   const pluginStep =
     /      - &server_plugin_tests\n        name: Run built-in plugin tests\n        if: \$\{\{ (.+) \}\}/.exec(
       ubuntu,
     )[1];
-  for (const [outputs, units, integrations, hub] of [
+  for (const [outputs, units, integrations] of [
     [{ full: "true", server: "false", hub: "false" }, true, true, false],
     [{ full: "false", server: "true", hub: "false" }, true, true, false],
     [{ full: "false", server: "false", hub: "true" }, true, false, true],
@@ -734,7 +673,6 @@ test("Windows units and integration run independently with complete routed cover
     assert.equal(selected(integrationCondition, outputs), integrations);
     assert.equal(selected(unitStep, outputs), integrations);
     assert.equal(selected(pluginStep, outputs), integrations);
-    assert.equal(selected(hubStep, outputs), hub);
     assert.equal(selected(unitCondition, outputs, true), false);
     assert.equal(selected(integrationCondition, outputs, true), false);
   }
@@ -1056,10 +994,7 @@ test("workflows avoid retired macOS 14 runners", () => {
 });
 
 test("macOS jobs use latest runners while preserving release architectures", () => {
-  for (const [workflow, jobId] of [
-    [ciWorkflowPath, "server-tests-macos"],
-    [nixWorkflowPath, "build-desktop-darwin"],
-  ]) {
+  for (const [workflow, jobId] of [[ciWorkflowPath, "server-tests-macos"]]) {
     assert.match(
       jobBlocks(readFileSync(workflow, "utf8")).get(jobId).join("\n"),
       /^    runs-on: macos-latest$/m,
