@@ -12,6 +12,7 @@ Upstream syncs only take the latest upstream release. Their entries carry an exa
   - CLI `03-daemon`: `daemon pair` is asserted gone and the live IPC status reports no relay.
   - Desktop settings-memory e2e no longer visits the removed Devices section.
   - App Playwright: the host page offers no self-update, Add host offers no pairing link, the changelog fixture and "view all" link point to this fork, and onboarding skips from the step before Orchestration (the last step has no Skip setup).
+  - CLI: the lazy `onboard` stub in `cli.ts` still promised pairing instructions, so root help differed from the hydrated command. It now matches.
   - Applied upstream getpaseo/paseo#11882 (b89eae1ef): `23-daemon-sigint-supervisor` crashes the provider during a turn after #11376, and plugin runtime changes run cli-tests.
 - Desktop identity and update channels.
   - `appId` (macOS bundle ID, Windows app ID) changed from `sh.paseo.desktop` to `io.github.jorben.paseo`. The updater diagnostics read the matching `io.github.jorben.paseo.ShipIt` directory.

@@ -175,7 +175,7 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
   {
     name: "onboard",
     args: [],
-    description: "Run first-time setup, start daemon, and print pairing instructions",
+    description: "Run first-time setup and start the daemon",
     load: async () => (await import("./commands/onboard.js")).onboardCommand(),
   },
   {
