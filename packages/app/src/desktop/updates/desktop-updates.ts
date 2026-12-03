@@ -49,7 +49,8 @@ export interface LocalDaemonVersionResult {
   error: string | null;
 }
 
-const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/getpaseo/paseo/releases/download";
+// Fork: downloads come from this fork's releases, never from upstream builds that include remote control.
+const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/jorben/paseo-desktop/releases/download";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

@@ -1776,11 +1776,12 @@ test("receives server_info on websocket connect", async () => {
   expect(serverInfo).not.toBeNull();
   expect(serverInfo?.serverId.length).toBeGreaterThan(0);
   expect(serverInfo?.features?.["terminal-restore-modes"]).toBe(true);
-  expect(serverInfo?.features?.hubRelationship).toBe(true);
+  // Fork: Paseo Hub and npm self-update are removed, so neither feature is advertised.
+  expect(serverInfo?.features?.hubRelationship).toBeUndefined();
   expect(serverInfo?.features?.commitsList).toBe(true);
   expect(serverInfo?.features?.commitBaseClassification).toBe(true);
   expect(serverInfo?.desktopManaged).toBe(false);
-  expect(serverInfo?.features?.daemonSelfUpdate).toBe(true);
+  expect(serverInfo?.features?.daemonSelfUpdate).toBe(false);
   expect(serverInfo?.features?.worktreeRestore).toBe(true);
   expect(serverInfo?.features?.workspaceRecovery).toBe(true);
 

@@ -35,10 +35,11 @@ extraResources:
     to: app-dist
   - from: assets/editor-targets
     to: editor-target-icons
+# Fork: updates come from this fork's releases, never from upstream builds that include remote control.
 publish:
   provider: github
-  owner: getpaseo
-  repo: paseo
+  owner: jorben
+  repo: paseo-desktop
 mac:
   artifactName: "Paseo-${version}-${arch}.${ext}"
   minimumSystemVersion: "13.0.0"

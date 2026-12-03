@@ -1,7 +1,6 @@
 import type pino from "pino";
 import type { SessionInboundMessage, SessionOutboundMessage } from "../../messages.js";
 import {
-  daemonSelfUpdater,
   DaemonSelfUpdateInProgressError,
   type DaemonSelfUpdatePhase,
   type DaemonSelfUpdater,
@@ -32,6 +31,17 @@ export interface DaemonSelfUpdateSessionControllerOptions {
   updater?: Pick<DaemonSelfUpdater, "update">;
 }
 
+// Fork: self-update runs `npm install -g @getpaseo/cli@latest`, the upstream package with remote
+// control. The daemon never runs it; update by installing a build of this fork instead.
+const selfUpdateRemoved: Pick<DaemonSelfUpdater, "update"> = {
+  update: async () => ({
+    success: false,
+    error:
+      "Self-update is not available in this build. Install the latest build of this fork instead.",
+    newVersion: null,
+  }),
+};
+
 function isDaemonSelfUpdateMessage(msg: SessionInboundMessage): msg is DaemonUpdateRequest {
   return DAEMON_SELF_UPDATE_MESSAGE_TYPES.has(msg.type);
 }
@@ -52,7 +62,7 @@ export class DaemonSelfUpdateSessionController {
     this.emit = options.emit;
     this.emitLifecycleIntent = options.emitLifecycleIntent;
     this.sessionLogger = options.sessionLogger;
-    this.updater = options.updater ?? daemonSelfUpdater;
+    this.updater = options.updater ?? selfUpdateRemoved;
   }
 
   dispatch(msg: SessionInboundMessage): Promise<void> | undefined {

@@ -109,7 +109,7 @@ function printNextSteps(paseoHome: string, richUi: boolean): void {
   const nextStepsLines = [
     "1. Open Paseo and connect to your daemon.",
     "2. Web app: https://app.paseo.sh",
-    "3. Desktop app: https://github.com/getpaseo/paseo/releases/latest",
+    "3. Desktop app: https://github.com/jorben/paseo-desktop/releases/latest",
     "4. Docs: https://paseo.sh/docs",
     `5. Example: paseo run --home ${JSON.stringify(paseoHome)} --output-schema schema.json "extract fields"`,
   ];
