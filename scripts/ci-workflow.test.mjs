@@ -29,7 +29,7 @@ const gatedCiJobs = new Map([
   ],
   [
     "server-tests-macos",
-    { name: "server-tests (macos-latest, file observation)", contract: "server" },
+    { name: "server-tests (macos-26-intel, file observation)", contract: "server" },
   ],
   ["desktop-tests-ubuntu", { name: "desktop-tests (ubuntu-latest)", contract: "desktop" }],
   ["desktop-tests-windows", { name: "desktop-tests (windows-latest)", contract: "desktop" }],
@@ -994,10 +994,11 @@ test("workflows avoid retired macOS 14 runners", () => {
 });
 
 test("macOS jobs use latest runners while preserving release architectures", () => {
+  // Fork: file observation runs on the standard Intel image; the arm64 pool never acquired it.
   for (const [workflow, jobId] of [[ciWorkflowPath, "server-tests-macos"]]) {
     assert.match(
       jobBlocks(readFileSync(workflow, "utf8")).get(jobId).join("\n"),
-      /^    runs-on: macos-latest$/m,
+      /^    runs-on: macos-26-intel$/m,
     );
   }
   const release = readFileSync(new URL(".github/workflows/desktop-release.yml", repoRoot), "utf8");

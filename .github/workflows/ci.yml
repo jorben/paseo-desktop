@@ -334,11 +334,13 @@ jobs:
         env: *server_test_env
 
   # Keep this job scoped to regressions reported on macOS.
+  # Fork: this account's jobs were never acquired by the arm64 macOS pool, so file observation
+  # runs on the standard Intel image. File watching does not depend on the CPU architecture.
   server-tests-macos:
-    name: server-tests (macos-latest, file observation)
+    name: server-tests (macos-26-intel, file observation)
     needs: changes
     if: ${{ !cancelled() && (needs.changes.outputs.full != 'false' || needs.changes.outputs.server != 'false') }}
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
