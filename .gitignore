@@ -99,3 +99,6 @@ app.json
 
 # Project-local Serena configuration and memories.
 .serena/
+
+# Pi agent harness state (background task logs).
+.pi/
