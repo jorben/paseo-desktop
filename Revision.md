@@ -6,6 +6,10 @@ Upstream syncs only take the latest upstream release. Their entries carry an exa
 
 ## 2026-12-04
 
+- Sync upstream release. Upstream: getpaseo/paseo@v0.19.1 (a9a803be528e84971cfd31ea960f9bd9c1ee2c6d; from v0.13.0, 6 new commits). First release merge: the fork branched from upstream main at 12d28ddbc, so the reported previous tag is the newest stable tag that main contained.
+  - Scope: direct `steer` and `interrupt` prompts keep queued messages queued, and agent messages and finish notifications default to `steer` (#11915, with its e2e update #11928). The rest is 0.19.0 and 0.19.1 release bookkeeping: package versions, lockfile, changelogs and F-Droid changelogs.
+  - Conflicts were release bookkeeping only; took the tag's side hunk by hunk, so the removed `./pairing` export and relay and Hub scripts stay removed.
+  - Stripped: none.
 - `.gitignore`: ignore `.pi/`, the Pi agent harness's local state.
 - Applied upstream getpaseo/paseo#11910 (8ebe37558): the Settings restart Playwright tests wait out the app's reconnect backoff (75 s instead of 30 s). `daemon-lifecycle.spec.ts` failed on this fork's CI the same way.
 - CI: `server-tests-macos` (file observation) runs on `macos-26-intel` instead of `macos-latest`. Three runs in a row were cancelled because no arm64 macOS runner acquired the job. The job is renamed `server-tests (macos-26-intel, file observation)` and `scripts/ci-workflow.test.mjs` checks the new runner.
